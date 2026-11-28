@@ -2,8 +2,8 @@
 set -euo pipefail
 
 #
-# Install script for Nightlio (ngo) Quadlet pod stack
-# Deploys ngo.pod, ngo-api.container, ngo-web.container, and ngo-data.volume
+# Install script for Nightlio (ngo) Quadlet stack
+# Deploys ngo.network, ngo-api.container, ngo-web.container, and ngo-data.volume
 # to /etc/containers/systemd/users/ with generated SECRET_KEY and JWT_SECRET
 #
 # Must be run as root / sudo.
@@ -56,7 +56,7 @@ if [ -z "${JWT_SECRET}" ]; then
 fi
 
 # 6. Copy non-secret quadlet files
-cp -v "${SOURCE_DIR}/ngo.pod"           "${QUADLET_DIR}/"
+cp -v "${SOURCE_DIR}/ngo.network"       "${QUADLET_DIR}/"
 cp -v "${SOURCE_DIR}/ngo-web.container" "${QUADLET_DIR}/"
 cp -v "${SOURCE_DIR}/ngo-data.volume"   "${QUADLET_DIR}/"
 
@@ -69,13 +69,13 @@ sed -e "s|Environment=SECRET_KEY=.*|Environment=SECRET_KEY=${SECRET_KEY}|" \
 # Set ownership (root:admin) and permissions (640 / -rw-r-----)
 echo "==> Setting ownership and permissions on Quadlet files..."
 chown "root:${TARGET_USER}" \
-  "${QUADLET_DIR}/ngo.pod" \
+  "${QUADLET_DIR}/ngo.network" \
   "${QUADLET_DIR}/ngo-api.container" \
   "${QUADLET_DIR}/ngo-web.container" \
   "${QUADLET_DIR}/ngo-data.volume"
 
 chmod 640 \
-  "${QUADLET_DIR}/ngo.pod" \
+  "${QUADLET_DIR}/ngo.network" \
   "${QUADLET_DIR}/ngo-api.container" \
   "${QUADLET_DIR}/ngo-web.container" \
   "${QUADLET_DIR}/ngo-data.volume"

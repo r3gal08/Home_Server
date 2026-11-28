@@ -1,17 +1,20 @@
 #
 # Nightlio API backend container.
-# Part of the ngo pod (shares localhost and networking with ngo-web).
+# Connected to ngo.network with alias 'api' so ngo-web can reach http://api:5000.
 #
 
 [Unit]
 Description=Nightlio API Backend
-After=ngo-pod.service
-Requires=ngo-pod.service
+After=network-online.target
+Wants=network-online.target
 
 [Container]
 Image=ghcr.io/shirsakm/nightlio-api:latest
 ContainerName=ngo-api
-Pod=ngo.pod
+
+# ---- Network ----
+Network=ngo.network
+NetworkAlias=api
 
 # ---- Environment Variables ----
 Environment=SECRET_KEY=change-me

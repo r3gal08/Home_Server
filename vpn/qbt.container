@@ -33,6 +33,7 @@ Environment=WEBUI_PORT=8080
 # Config (settings, resume data, logs) in a named volume for persistence
 Volume=qbt-data.volume:/config
 
+# TODO: Currently downloads do not get forwarded to this hypervisor diretory it seems...
 # Downloads directory on host — writable, SELinux shared label
 Volume=/home/admin/Downloads:/Downloads:z
 

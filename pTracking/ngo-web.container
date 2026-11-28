@@ -1,6 +1,6 @@
 #
 # Nightlio Web Frontend container.
-# Part of the ngo pod (shares network with ngo-api, proxies /api -> http://api:5000 via loopback).
+# Connected to ngo.network (proxies /api -> http://api:5000).
 #
 
 [Unit]
@@ -11,7 +11,12 @@ Requires=ngo-api.service
 [Container]
 Image=ghcr.io/shirsakm/nightlio-frontend:latest
 ContainerName=ngo-web
-Pod=ngo.pod
+
+# ---- Network ----
+Network=ngo.network
+
+# ---- Port Mapping ----
+PublishPort=5050:80
 
 # ---- Resource Limits ----
 PodmanArgs=--memory 512m
