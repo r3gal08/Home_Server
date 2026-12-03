@@ -1,7 +1,7 @@
 #
-# Sonarr TV Show Manager container.
+# Sonarr - TV Show Manager container.
 #
-# Key architectural notes:
+# Notes:
 #   - Purpose: Autonomously monitors TV series, searches (via Prowlarr), sends
 #     episode/season torrents to qBittorrent (http://glt:8080), hardlinks & renames
 #     completed downloads into /media/tv, and notifies Jellyfin to scan the library.
@@ -35,7 +35,6 @@ Volume=/home/admin/media:/media:z
 
 # ---- Network ----
 Network=media.network
-NetworkAlias=sarr
 
 # ---- Ports ----
 PublishPort=8989:8989

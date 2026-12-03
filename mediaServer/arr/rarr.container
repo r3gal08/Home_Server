@@ -1,7 +1,7 @@
 #
-# Radarr Movie Manager container.
+# Radarr - Movie Manager container.
 #
-# Key architectural notes:
+# Notes:
 #   - Purpose: Autonomously searches (via Prowlarr), sends movie torrents to
 #     qBittorrent (http://glt:8080), hardlinks & renames completed downloads into
 #     /media/movies, and notifies Jellyfin to scan the library.
@@ -35,7 +35,6 @@ Volume=/home/admin/media:/media:z
 
 # ---- Network ----
 Network=media.network
-NetworkAlias=rarr
 
 # ---- Ports ----
 PublishPort=7878:7878

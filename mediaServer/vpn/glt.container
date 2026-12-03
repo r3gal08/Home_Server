@@ -63,8 +63,8 @@ Environment=FIREWALL_INPUT_PORTS=8080,8888
 # ---- Network ----
 # Shared bridge network so Prowlarr/Radarr/Sonarr can reach http://glt:8080 and http://glt:8888
 # This does mean this module requires contents from arr/ to be deployed as well
+# ContainerName=glt automatically registers 'glt' in Podman's bridge DNS
 Network=media.network
-NetworkAlias=glt
 
 # ---- Ports ----
 # qBittorrent WebUI — published here because qBittorrent shares this network namespace

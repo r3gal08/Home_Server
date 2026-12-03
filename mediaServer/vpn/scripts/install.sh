@@ -80,10 +80,12 @@ dnf install -y kmod-wireguard wireguard-tools
 modprobe wireguard || true
 
 # Persist across reboots
-echo "wireguard" > /etc/modules-load.d/wireguard.conf
+# TODO: Fairly certain tun is required but I forgot to commit this previously and now I am just playing it safe. Can confirm one day
+echo "wireguard" > /etc/modules-load.d/gluten.conf
+echo "tun" > /etc/modules-load.d/gluten.conf
 
 # 7. Copy quadlet files (including shared media.network required by glt.container)
-MEDIA_NET="${VPN_DIR}/../mediaServer/arr/media.network"
+MEDIA_NET="${VPN_DIR}/../arr/media.network"
 if [ -f "${MEDIA_NET}" ]; then
   cp -v "${MEDIA_NET}" "${QUADLET_DIR}/"
   chown "root:${TARGET_USER}" "${QUADLET_DIR}/media.network"

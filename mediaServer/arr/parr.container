@@ -1,7 +1,7 @@
 #
-# Prowlarr Indexer Manager container.
+# Prowlarr - Indexer Manager container.
 #
-# Key architectural notes:
+# Notes:
 #   - Purpose: Centrally manages torrent indexers and syncs them automatically
 #     to Radarr (http://rarr:7878) and Sonarr (http://sarr:8989) over media.network.
 #   - VPN Anonymity: Configure an Indexer Proxy in Prowlarr (Settings -> Indexers ->
@@ -31,9 +31,8 @@ Volume=parr-config.volume:/config
 
 # ---- Network ----
 # Shared bridge network for reaching glt:8888 (HTTP proxy), glt:8080 (qBittorrent),
-# rarr:7878, and sarr:8989 by container name
+# rarr:7878, and sarr:8989 by container name (via ContainerName)
 Network=media.network
-NetworkAlias=parr
 
 # ---- Ports ----
 PublishPort=9696:9696
