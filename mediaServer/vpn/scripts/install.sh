@@ -44,14 +44,30 @@ fi
 # 4. Ensure the destination directory exists
 mkdir -p "${QUADLET_DIR}"
 
-# 5. Create the downloads directory on the host
-DOWNLOADS_DIR="/home/${TARGET_USER}/downloads"
-mkdir -p "${DOWNLOADS_DIR}"
-chown "${TARGET_USER}:${TARGET_USER}" "${DOWNLOADS_DIR}"
-chmod 750 "${DOWNLOADS_DIR}"
-# SELinux: label the directory so rootless containers can write to it
-chcon -t container_file_t "${DOWNLOADS_DIR}" 2>/dev/null || true
-echo "==> Downloads directory created at ${DOWNLOADS_DIR}"
+# 5. Create the unified media & downloads directory tree on the host
+MEDIA_DIR="/home/${TARGET_USER}/media"
+mkdir -p \
+  "${MEDIA_DIR}/downloads/movies" \
+  "${MEDIA_DIR}/downloads/tv" \
+  "${MEDIA_DIR}/movies" \
+  "${MEDIA_DIR}/tv"
+chown "${TARGET_USER}:${TARGET_USER}" \
+  "${MEDIA_DIR}" \
+  "${MEDIA_DIR}/downloads" \
+  "${MEDIA_DIR}/downloads/movies" \
+  "${MEDIA_DIR}/downloads/tv" \
+  "${MEDIA_DIR}/movies" \
+  "${MEDIA_DIR}/tv"
+chmod 750 \
+  "${MEDIA_DIR}" \
+  "${MEDIA_DIR}/downloads" \
+  "${MEDIA_DIR}/downloads/movies" \
+  "${MEDIA_DIR}/downloads/tv" \
+  "${MEDIA_DIR}/movies" \
+  "${MEDIA_DIR}/tv"
+# SELinux: label the directory so rootless containers can read/write to it
+chcon -R -t container_file_t "${MEDIA_DIR}" 2>/dev/null || true
+echo "==> Unified media directory ready at ${MEDIA_DIR}"
 
 # Enable ELRepo and EPEL repositories if not already present
 dnf install -y epel-release
@@ -66,10 +82,17 @@ modprobe wireguard || true
 # Persist across reboots
 echo "wireguard" > /etc/modules-load.d/wireguard.conf
 
-# 7. Copy quadlet files
+# 7. Copy quadlet files (including shared media.network required by glt.container)
+MEDIA_NET="${VPN_DIR}/../mediaServer/arr/media.network"
+if [ -f "${MEDIA_NET}" ]; then
+  cp -v "${MEDIA_NET}" "${QUADLET_DIR}/"
+  chown "root:${TARGET_USER}" "${QUADLET_DIR}/media.network"
+  chmod 640 "${QUADLET_DIR}/media.network"
+fi
+
 cp -v "${VPN_DIR}/glt.container"       "${QUADLET_DIR}/"
-cp -v "${VPN_DIR}/qbt.container"   "${QUADLET_DIR}/"
-cp -v "${VPN_DIR}/qbt-data.volume"       "${QUADLET_DIR}/"
+cp -v "${VPN_DIR}/qbt.container"       "${QUADLET_DIR}/"
+cp -v "${VPN_DIR}/qbt-data.volume"     "${QUADLET_DIR}/"
 
 # 8. Set ownership and permissions
 chown "root:${TARGET_USER}" \

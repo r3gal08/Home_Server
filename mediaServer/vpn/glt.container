@@ -3,9 +3,12 @@
 #
 # Key architectural notes:
 #   - Purpose: This container establishes a WireGuard VPN tunnel through Mullvad.
-#     It acts as a network gateway — any container that sets Network=container:gluetun
+#     It acts as a network gateway — any container that sets Network=container:glt
 #     will have ALL its traffic routed through this tunnel. If the tunnel drops,
 #     traffic stops entirely (built-in kill switch).
+#   - HTTP Proxy: Built-in HTTP proxy (port 8888) is enabled for internal use on
+#     media.network so Prowlarr can route all indexer lookups through the VPN.
+#     Port 8888 is intentionally NOT published to the host LAN.
 #   - Kill Switch: Gluetun implements a kill switch via iptables rules inside
 #     the container's network namespace. If the VPN connection drops, all outbound
 #     traffic is blocked automatically — no configuration needed.
@@ -47,6 +50,21 @@ Environment=WIREGUARD_ADDRESSES=<your_assigned_ip/32>
 
 # Server selection — Mullvad servers in Sweden
 Environment=SERVER_COUNTRIES=Sweden
+
+# Built-in HTTP proxy (internal only on media.network, port 8888)
+# Used by Prowlarr to route indexer searches and .torrent fetches through the VPN
+Environment=HTTPPROXY=on
+Environment=HTTPPROXY_LOG=on
+
+# Allow internal media.network containers (Prowlarr, Radarr, Sonarr) to reach
+# qBittorrent WebUI (8080) and Gluetun's HTTP proxy (8888)
+Environment=FIREWALL_INPUT_PORTS=8080,8888
+
+# ---- Network ----
+# Shared bridge network so Prowlarr/Radarr/Sonarr can reach http://glt:8080 and http://glt:8888
+# This does mean this module requires contents from arr/ to be deployed as well
+Network=media.network
+NetworkAlias=glt
 
 # ---- Ports ----
 # qBittorrent WebUI — published here because qBittorrent shares this network namespace

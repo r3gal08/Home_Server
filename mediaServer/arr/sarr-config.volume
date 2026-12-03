@@ -1,0 +1,8 @@
+[Unit]
+Description=Sonarr Configuration Volume
+
+[Volume]
+VolumeName=sarr-config
+
+[Install]
+WantedBy=default.target

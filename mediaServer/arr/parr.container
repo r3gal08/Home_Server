@@ -1,0 +1,50 @@
+#
+# Prowlarr Indexer Manager container.
+#
+# Key architectural notes:
+#   - Purpose: Centrally manages torrent indexers and syncs them automatically
+#     to Radarr (http://rarr:7878) and Sonarr (http://sarr:8989) over media.network.
+#   - VPN Anonymity: Configure an Indexer Proxy in Prowlarr (Settings -> Indexers ->
+#     Indexer Proxies -> HTTP(S)) pointing to http://glt:8888 (Gluetun's built-in
+#     HTTP proxy) so every indexer query and .torrent fetch exits through Mullvad VPN.
+#   - WebUI: Access at http://<server-ip>:9696
+#
+
+[Unit]
+Description=Prowlarr Indexer Manager
+After=network-online.target glt.service
+Wants=network-online.target glt.service
+
+[Container]
+Image=lscr.io/linuxserver/prowlarr:latest
+ContainerName=parr
+
+# ---- Environment Variables ----
+# PUID/PGID=0 maps to the rootless host user (admin) in Podman
+Environment=PUID=0
+Environment=PGID=0
+Environment=TZ=America/Halifax
+
+# ---- Volumes ----
+# Config (database, indexers, sync settings) in a named volume for persistence
+Volume=parr-config.volume:/config
+
+# ---- Network ----
+# Shared bridge network for reaching glt:8888 (HTTP proxy), glt:8080 (qBittorrent),
+# rarr:7878, and sarr:8989 by container name
+Network=media.network
+NetworkAlias=parr
+
+# ---- Ports ----
+PublishPort=9696:9696
+
+# ---- Resource Limits ----
+PodmanArgs=--memory 512m
+
+[Service]
+Restart=on-failure
+RestartSec=10s
+TimeoutStartSec=300
+
+[Install]
+WantedBy=default.target

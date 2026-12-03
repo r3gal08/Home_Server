@@ -3,7 +3,7 @@
 #
 # Key architectural notes:
 #   - Network: This container does NOT have its own network stack. It uses
-#     Network=container:gluetun to share Gluetun's network namespace entirely.
+#     Network=container:glt to share Gluetun's network namespace entirely.
 #     All traffic (WebUI, torrent peers, DNS) is forced through the VPN tunnel.
 #     If the VPN drops, this container has zero network connectivity (kill switch).
 #   - Ports: Because this container shares Gluetun's network, any ports that need
@@ -11,7 +11,8 @@
 #     on the GLUETUN container, not here.
 #   - WebUI: Access at http://<server-ip>:8080 after both containers are running.
 #     Default credentials are printed to the qBittorrent container logs on first boot.
-#   - Downloads: Landed at /home/admin/Downloads on the host, writable by the container.
+#   - Downloads: Unified under /home/admin/media (mounted at /media) so Radarr/Sonarr
+#     can hardlink completed torrents from /media/downloads into /media/movies and /media/tv.
 #
 
 [Unit]
@@ -33,9 +34,9 @@ Environment=WEBUI_PORT=8080
 # Config (settings, resume data, logs) in a named volume for persistence
 Volume=qbt-data.volume:/config
 
-# TODO: Currently downloads do not get forwarded to this hypervisor diretory it seems...
-# Downloads directory on host — writable, SELinux shared label
-Volume=/home/admin/Downloads:/Downloads:z
+# Unified media root on host — shared with Radarr/Sonarr for atomic hardlinks.
+# Set qBittorrent's Default Save Path to /media/downloads in the WebUI.
+Volume=/home/admin/media:/media:z
 
 # ---- Network ----
 # Share Gluetun's network namespace — all traffic goes through the VPN tunnel.
