@@ -62,9 +62,11 @@ Network=elastic.network
 PublishPort=9200:9200
 
 # ---- Resource limits ----
-# --memory replaces mem_limit (1 GiB)
-# --ulimit replaces ulimits.memlock (unlimited, required for ES memory locking)
-PodmanArgs=--memory 2g --ulimit memlock=-1:-1
+# --memory replaces mem_limit (2 GiB)
+# --ulimit replaces ulimits.memlock. ES locks its heap in RAM (bootstrap.memory_lock=true) so it can never 
+# swap: swapped heap pages cause long GC pauses and missed cluster heartbeats. Unlimited memlock permits the lock 
+# ES refuses to start if the lock fails rather than run unprotected.
+PodmanArgs=--memory 2g --ulimit memlock=-1:-1p
 
 # ---- Health check ----
 # Identical to the compose healthcheck — checks for the auth-required response
