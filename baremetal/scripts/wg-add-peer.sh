@@ -58,6 +58,7 @@ for octet in $(seq 2 254); do
   fi
 done
 
+# When converting this to ansible I would prefer to just statically define any and all wireguard IPs in an inventory files of some sort
 if [ -z "${NEXT_OCTET}" ]; then
   echo "ERROR: No free IPs left in 10.66.66.0/24."
   exit 1
@@ -82,9 +83,9 @@ PresharedKey = ${CLIENT_PSK}
 AllowedIPs = ${PEER_IP}/32
 EOF
 
-# 7. Live-sync wg0 without disconnecting existing peers
+# 7. Restart wg0 so the new peer is picked up
 if systemctl is-active --quiet wg-quick@wg0.service; then
-  wg syncconf wg0 <(wg-quick strip wg0)
+  systemctl restart wg-quick@wg0.service
 fi
 
 # 8. Write split-tunnel client config
