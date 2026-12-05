@@ -1,0 +1,15 @@
+#
+# Jellyfin reverse proxy drop-in (/etc/caddy/conf.d/jf.caddy).
+#
+# Reached over WireGuard / LAN at: https://jf.<DUCKDNS_DOMAIN>.duckdns.org
+#
+
+jf.{$DUCKDNS_DOMAIN}.duckdns.org {
+	# Issue & auto-renew a Let's Encrypt cert for this subdomain via DuckDNS DNS-01
+	import duckdns_tls
+	# Only allows local LAN and WireGuard while blocking any public IPs
+	import lan_wg_only
+
+	# Jellyfin runs with Network=host on port 8096
+	reverse_proxy 127.0.0.1:8096
+}

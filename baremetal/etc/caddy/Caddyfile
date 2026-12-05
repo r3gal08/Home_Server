@@ -1,0 +1,40 @@
+#
+# Global Caddyfile for bare-metal reverse proxy (/etc/caddy/Caddyfile).
+#
+# Structure:
+#   - Shared snippets live here so individual service configs stay tiny.
+#   - Per-service site definitions live as drop-ins under /etc/caddy/conf.d/*.caddy.
+#   - Secrets (DUCKDNS_DOMAIN, DUCKDNS_API_TOKEN) are injected via systemd drop-in
+#     (/etc/systemd/system/caddy.service.d/override.conf -> /etc/caddy/caddy.env).
+#
+
+{
+	# Disable automatic HTTP->HTTPS listener on port 80 since we use DNS-01
+	# over WireGuard/LAN only and do not expose port 80.
+	auto_https disable_redirects
+}
+
+# Reusable TLS snippet using DuckDNS DNS-01 challenge (no public port 80/443 needed)
+# We overide how Caddy obtains and serves HTTPS certs here
+(duckdns_tls) {
+	tls {
+		# Configures DNS-01 challenge
+		dns duckdns {$DUCKDNS_API_TOKEN}
+		# Use public resolvers so local DNS caches don't stall TXT verification
+		resolvers 1.1.1.1 8.8.8.8
+		propagation_delay 30s
+	}
+}
+
+# Defense-in-depth: only accept traffic from RFC1918 LAN / WireGuard private subnets.
+# Both `remote_ip` (client IP matcher) and `private_ranges` (built-in shorthand for 10.0.0.0/8, 172.16.0.0/12, 192.168.0.0/16, 127.0.0.0/8, fd00::/8, ::1) are native to Caddy.
+(lan_wg_only) {
+	# Define a named matcher (@denied) for any client IP outside private_ranges
+	# IE: not (remote_ip is in private_ranges). Allow only remote_ips within private range
+	@denied not remote_ip private_ranges
+	# Drop matching connections immediately without sending an HTTP response
+	abort @denied
+}
+
+# Import all per-service drop-in configs
+import /etc/caddy/conf.d/*.caddy
