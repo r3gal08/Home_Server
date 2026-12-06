@@ -6,7 +6,7 @@
 flowchart LR
     Phone["Remote Device (WireGuard)<br/>10.66.66.2/32 · Split-Tunnel"]
     Router["Home Router<br/>Forward 51820/udp ONLY"]
-    LAN["LAN / Smart TV"]
+    LAN["LAN / Nvidia Shield"]
 
     subgraph Host["Rocky Linux Server"]
         WG["wg0 (10.66.66.1/24)<br/>firewalld: wireguard zone"]
@@ -24,6 +24,42 @@ flowchart LR
 - **Stealth remote access:** Only `51820/udp` is forwarded on your router. Ports `80` and `443` stay closed to the public internet.
 - **Valid HTTPS without public ports:** Caddy uses `github.com/caddy-dns/duckdns` (DNS-01 TXT records) for Let's Encrypt certs and aborts any non-`private_ranges` IP via `(lan_wg_only)`.
 - **Split-tunnel + split-horizon DNS:** Peers route only `10.66.66.0/24` through WireGuard (`AllowedIPs`). `dnsmasq` on `wg0` resolves `*.fuckoleary.duckdns.org` → `10.66.66.1` inside the tunnel while public DuckDNS keeps pointing to your home WAN IP.
+
+---
+
+## How a Remote Request Works (Ex: 5G → Jellyfin)
+
+```mermaid
+sequenceDiagram
+    participant Phone as Phone on 5G
+    participant Duck as Public DuckDNS
+    participant WG as WireGuard wg0 (51820/udp)
+    participant DNS as dnsmasq (10.66.66.1:53)
+    participant Caddy as Caddy (10.66.66.1:443)
+    participant JF as Jellyfin (127.0.0.1:8096)
+
+    Note over Phone,Duck: 1. Establish WireGuard tunnel (public DNS)
+    Phone->>Duck: Resolve fuckoleary.duckdns.org
+    Duck-->>Phone: Home public WAN IP
+    Phone->>WG: WireGuard handshake (Curve25519 + PSK)
+    WG-->>Phone: Encrypted tunnel active (10.66.66.2 ↔ 10.66.66.1)
+
+    Note over Phone,DNS: 2. Resolve app subdomain inside tunnel (split-horizon)
+    Phone->>DNS: Resolve jf.fuckoleary.duckdns.org
+    DNS-->>Phone: 10.66.66.1 (wildcard match, never queries DuckDNS)
+
+    Note over Phone,JF: 3. Stream over HTTPS inside WireGuard
+    Phone->>Caddy: HTTPS GET jf.fuckoleary.duckdns.org (443)
+    Caddy->>JF: Proxy HTTP to 127.0.0.1:8096
+    JF-->>Caddy: Media stream
+    Caddy-->>Phone: Encrypted response (trusted Let's Encrypt cert)
+```
+
+- **Why DuckDNS is still required even though `dnsmasq` answers inside WireGuard:**
+  1. **Bootstrapping WireGuard:** Before the tunnel is open, your phone can't reach `10.66.66.1` yet—it needs public DuckDNS to find your home WAN IP for `51820/udp`.
+  2. **Trusted HTTPS certs:** Let's Encrypt only signs real public domains. Every ~60 days in the background, Caddy uses DuckDNS's API to publish a temporary `_acme-challenge` TXT record and renew your cert—no public port `80` or `443` needed.
+- **No per-subdomain setup on DuckDNS:** You only register `fuckoleary.duckdns.org`. Inside WireGuard, `dnsmasq`'s `address=/fuckoleary.duckdns.org/10.66.66.1` wildcard automatically resolves `jf.`, `dt.`, `rarr.`, etc. to `10.66.66.1`.
+- **Everyday 5G traffic stays off the tunnel:** Queries for non-DuckDNS sites (e.g. `youtube.com`) are forwarded by `dnsmasq` to `1.1.1.1`/`8.8.8.8`, and because `AllowedIPs = 10.66.66.0/24`, their actual data goes straight over 5G.
 
 ---
 
