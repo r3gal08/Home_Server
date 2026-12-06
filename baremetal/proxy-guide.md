@@ -57,7 +57,7 @@ sequenceDiagram
 
 - **Why DuckDNS is still required even though `dnsmasq` answers inside WireGuard:**
   1. **Bootstrapping WireGuard:** Before the tunnel is open, your phone can't reach `10.66.66.1` yet—it needs public DuckDNS to find your home WAN IP for `51820/udp`.
-  2. **Trusted HTTPS certs:** Let's Encrypt only signs real public domains. Every ~60 days in the background, Caddy uses DuckDNS's API to publish a temporary `_acme-challenge` TXT record and renew your cert—no public port `80` or `443` needed.
+  2. **Trusted HTTPS certs:** Let's Encrypt only signs real public domains (not private names like `jellyfin` or `.local`). Because `jf.fuckoleary.duckdns.org` is a real DuckDNS subdomain, Caddy uses DuckDNS's API to publish a temporary `_acme-challenge` TXT record and obtain/auto-renew a trusted Let's Encrypt cert for `jf.fuckoleary.duckdns.org` (and any future `<app>.fuckoleary.duckdns.org` drop-in) every ~60 days—giving you valid HTTPS on phones/browsers with zero self-signed cert warnings and no public port `80`/`443` needed.
 - **No per-subdomain setup on DuckDNS:** You only register `fuckoleary.duckdns.org`. Inside WireGuard, `dnsmasq`'s `address=/fuckoleary.duckdns.org/10.66.66.1` wildcard automatically resolves `jf.`, `dt.`, `rarr.`, etc. to `10.66.66.1`.
 - **Everyday 5G traffic stays off the tunnel:** Queries for non-DuckDNS sites (e.g. `youtube.com`) are forwarded by `dnsmasq` to `1.1.1.1`/`8.8.8.8`, and because `AllowedIPs = 10.66.66.0/24`, their actual data goes straight over 5G.
 
