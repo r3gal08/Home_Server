@@ -81,8 +81,19 @@ modprobe wireguard || true
 
 # Persist across reboots
 # TODO: Fairly certain tun is required but I forgot to commit this previously and now I am just playing it safe. Can confirm one day
-echo "wireguard" > /etc/modules-load.d/gluten.conf
-echo "tun" > /etc/modules-load.d/gluten.conf
+echo "wireguard" > /etc/modules-load.d/gluetun.conf
+echo "tun" >> /etc/modules-load.d/gluetun.conf
+
+# 6. Preserve or seed Mullvad WireGuard secrets in glt.env (never overwritten on re-deploy)
+ENV_FILE="${QUADLET_DIR}/glt.env"
+if [ -f "${ENV_FILE}" ]; then
+  echo "==> Preserving existing ${ENV_FILE}."
+else
+  cp -v "${VPN_DIR}/glt.env.example" "${ENV_FILE}"
+  echo "==> Seeded ${ENV_FILE} from template — edit it with your Mullvad WireGuard credentials!"
+fi
+chown "root:${TARGET_USER}" "${ENV_FILE}"
+chmod 640 "${ENV_FILE}"
 
 # 7. Copy quadlet files (including shared media.network required by glt.container)
 MEDIA_NET="${VPN_DIR}/../arr/media.network"

@@ -10,7 +10,7 @@ flowchart LR
             R["Radarr / rarr (:7878)"]
             S["Sonarr / sarr (:8989)"]
             subgraph GluetunNS["Gluetun Network Namespace (glt)"]
-                G["Gluetun VPN<br/>HTTP Proxy :8888<br/>Kill Switch"]
+                G["Gluetun VPN<br/>Kill Switch"]
                 Q["qBittorrent (:8080)"]
                 G --- Q
             end
@@ -19,7 +19,7 @@ flowchart LR
     end
 
     Mullvad["Mullvad WireGuard VPN"]
-    Indexers["Torrent Indexers"]
+    Indexers["Torrent Indexers (HTTPS)"]
     Peers["Torrent Peers / Trackers"]
 
     R <-->|"Internal API"| P
@@ -29,16 +29,15 @@ flowchart LR
     R -->|"Library refresh :8096"| JF
     S -->|"Library refresh :8096"| JF
 
-    P -->|"Indexer queries via<br/>HTTP Proxy :8888"| G
-    G -->|"Encrypted WireGuard Tunnel"| Mullvad
-    Mullvad --> Indexers
-    Mullvad --> Peers
+    P -->|"Direct HTTPS"| Indexers
+    G -->|"Encrypted WireGuard Tunnel"| Mullvad --> Peers
 ```
 
-### How Anonymity Works Across Every Hop
-- **qBittorrent (all torrent peer, DHT, tracker, and DNS traffic):** Lives inside Gluetun's network namespace (`Network=container:glt`). Every packet is forced through Mullvad's WireGuard tunnel (`wg0`) with Gluetun's kernel-level iptables kill switch.
-- **Prowlarr (all indexer searches & `.torrent` fetches):** Routes through Gluetun's built-in HTTP proxy (`http://glt:8888`), which is internal-only on `media.network` (not exposed on the host firewall) and exits through the same Mullvad WireGuard tunnel. If the VPN drops, the proxy fails closed — no IP leaks.
-- **Radarr & Sonarr:** Talk to Prowlarr (`http://parr:9696`) and qBittorrent (`http://glt:8080`) internally over `media.network`, and notify Jellyfin (`http://host.containers.internal:8096`) on the host network. They never query torrent indexers directly because Prowlarr proxies those requests.
+### VPN Scope: Why Only Torrent Downloads Use Mullvad
+Per official **Servarr** and **TRaSH Guides** recommendations, only the torrent client (`qbt`) runs behind the VPN:
+- **qBittorrent (`qbt`):** Lives inside Gluetun's network namespace (`Network=container:glt`). Every BitTorrent peer connection, DHT packet, tracker announce, and DNS query exits strictly through Mullvad's WireGuard tunnel (`wg0`) with Gluetun's kernel-level `iptables` kill switch.
+- **Prowlarr (`parr`), Radarr (`rarr`), & Sonarr (`sarr`):** Run on `media.network` and make standard **HTTPS** requests directly (not through Mullvad). Copyright monitoring only observes BitTorrent peer swarms—never HTTPS web/API queries—and keeping \*arr off shared VPN exit IPs avoids indexer rate-limiting, Cloudflare blocks, and private-tracker bans.
+- **Internal bridge communication:** `glt` attaches to `media.network` with `FIREWALL_INPUT_PORTS=8080` so `rarr` and `sarr` can send torrents to `http://glt:8080`, and notify Jellyfin at `http://host.containers.internal:8096`.
 
 ---
 
@@ -73,13 +72,13 @@ Because source (`/media/downloads/...`) and destination (`/media/movies/...` or 
 # 1. Deploy the *arr Quadlets and shared media.network
 sudo ./mediaServer/arr/scripts/install.sh admin
 
-# 2. Deploy the updated Gluetun + qBittorrent Quadlets
-sudo ./vpn/scripts/install.sh admin
+# 2. Deploy Gluetun + qBittorrent Quadlets
+sudo ./mediaServer/vpn/scripts/install.sh admin
 
 # 3. Reload systemd user units (as admin)
 systemctl --user daemon-reload
 
-# 4. Restart Gluetun + qBittorrent to attach to media.network & start the HTTP proxy
+# 4. Restart Gluetun + qBittorrent so they attach to media.network
 systemctl --user restart glt.service qbt.service
 
 # 5. Start Prowlarr, Radarr, and Sonarr
@@ -100,22 +99,14 @@ systemctl --user start parr.service rarr.service sarr.service
 3. *(Optional)* Under **Settings → BitTorrent**, set your preferred **Seeding Limits** (ratio or time) and choose **Pause them** (not Delete — let Radarr/Sonarr handle removal via "Remove Completed" if desired).
 
 ### 2. Prowlarr (`http://<server-ip>:9696`)
-1. **Route all indexers through Gluetun's HTTP Proxy:**
-   - Go to **Settings → Indexers → Indexer Proxies → `+` → HTTP(S)**.
-   - **Name:** `Gluetun VPN`
-   - **Tags:** `vpn`
-   - **Host:** `glt`
-   - **Port:** `8888`
-   - Click **Test** and **Save**.
-2. **Add Indexers:**
-   - Go to **Indexers → Add Indexer**.
-   - Pick your preferred public/private torrent indexers and add the **`vpn`** tag to every indexer so all traffic routes through `glt:8888`.
-3. **Sync Indexers to Radarr & Sonarr:**
+1. **Add Indexers:**
+   - Go to **Indexers → Add Indexer** and pick your preferred public/private torrent indexers (leave **Tags** blank—queries go directly over HTTPS).
+2. **Sync Indexers to Radarr & Sonarr:**
    - Grab API keys from Radarr (**Settings → General → API Key**) and Sonarr (**Settings → General → API Key**).
    - In Prowlarr, go to **Settings → Apps → `+`**:
      - **Radarr:** Prowlarr Server = `http://parr:9696`, Radarr Server = `http://rarr:7878`, API Key = `<radarr-api-key>`, Sync Level = `Full Sync`.
      - **Sonarr:** Prowlarr Server = `http://parr:9696`, Sonarr Server = `http://sarr:8989`, API Key = `<sonarr-api-key>`, Sync Level = `Full Sync`.
-4. *(Optional)* Add qBittorrent under **Settings → Download Clients** (`Host: glt`, `Port: 8080`) if you also want to manually search and send torrents straight from Prowlarr.
+3. *(Optional)* Add qBittorrent under **Settings → Download Clients** (`Host: glt`, `Port: 8080`) if you also want to manually grab one-off non-movie/TV torrents straight from Prowlarr.
 
 ### 3. Radarr (`http://<server-ip>:7878`)
 1. **Root Folder & Hardlinks:**
@@ -144,16 +135,17 @@ Repeat the exact same 3 steps as Radarr, with:
 
 ## Verification Commands
 
-### 1. Confirm Prowlarr's HTTP proxy exits via Mullvad VPN
-```bash
-podman exec parr curl -x http://glt:8888 -s https://am.i.mullvad.net/connected
-```
-Expected: `You are connected to Mullvad (server se-...). Your IP address is ...`
-
-### 2. Confirm qBittorrent exits via Mullvad VPN
+### 1. Confirm qBittorrent exits via Mullvad VPN
 ```bash
 podman exec qbt curl -s https://am.i.mullvad.net/connected
 ```
+Expected: `You are connected to Mullvad (server ...). Your IP address is ...`
+
+### 2. Confirm Prowlarr bypasses the VPN (direct HTTPS)
+```bash
+podman exec parr curl -s https://am.i.mullvad.net/connected
+```
+Expected: `You are not connected to Mullvad. Your IP address is ...`
 
 ### 3. Confirm hardlinks are working (after your first import)
 ```bash

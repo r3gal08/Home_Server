@@ -1,2 +1,18 @@
- #!/bin/bash
- podman exec glt wget -qO- https://am.i.mullvad.net/connected
+#!/bin/bash
+set -euo pipefail
+
+# Check Mullvad VPN tunnel status from inside qbt
+if ! VPN_STATUS="$(podman exec qbt curl -fsS -m 5 https://am.i.mullvad.net/connected 2>/dev/null)"; then
+  echo "No, no, no! Not in my network namespace! (VPN tunnel down or kill switch active)"
+  exit 1
+fi
+
+echo "${VPN_STATUS}"
+
+# Verify tun0 exists and qBittorrent is bound to it
+if ! podman exec qbt sh -c 'ip link show tun0 >/dev/null 2>&1 && grep -q "Interface=tun0" /config/qBittorrent/qBittorrent.conf'; then
+  echo "No, no, no! Not in my network namespace! (tun0 missing or qbt not bound to tun0)"
+  exit 1
+fi
+
+echo "OK: qbt is bound to tun0."

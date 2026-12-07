@@ -46,6 +46,14 @@ Network=container:glt
 # ---- Resource Limits ----
 PodmanArgs=--memory 2g
 
+# ---- Health Check ----
+# Verifies Gluetun's tun0 interface is up and qBittorrent is bound to it
+HealthCmd=sh -c 'ip link show tun0 >/dev/null 2>&1 && grep -q "Interface=tun0" /config/qBittorrent/qBittorrent.conf || { echo "No, no, no! Not in my network namespace! (tun0 missing or qbt not bound to tun0)"; exit 1; }'
+HealthInterval=60s
+HealthTimeout=10s
+HealthRetries=3
+HealthStartPeriod=30s
+
 [Service]
 Restart=on-failure
 RestartSec=10s

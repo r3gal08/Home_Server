@@ -5,104 +5,101 @@
 ```mermaid
 flowchart LR
     subgraph Host["Host Machine (Rocky Linux)"]
-        subgraph GluetunNS["Gluetun's Network Namespace"]
-            G["Gluetun Container"]
-            Q["qBittorrent Container"]
-            G --- Q
+        subgraph MediaNet["media.network (Podman Bridge)"]
+            Arr["*arr Stack<br/>(rarr / sarr / parr)"]
+            subgraph GluetunNS["Gluetun's Network Namespace (glt)"]
+                G["Gluetun Container (glt)"]
+                Q["qBittorrent Container (qbt)"]
+                G --- Q
+            end
         end
         FW["firewalld :8080"]
     end
-    
+
     Internet["Internet / Torrent Peers"]
     Mullvad["Mullvad VPN Server"]
     You["Your Browser"]
-    
+
     You -->|"WebUI :8080"| FW --> GluetunNS
+    Arr -->|"Internal API :8080"| GluetunNS
     G -->|"WireGuard Tunnel<br/>(encrypted)"| Mullvad -->|"Exit traffic"| Internet
 ```
 
-The key concept: **qBittorrent has no network of its own.** It lives entirely inside Gluetun's network namespace via `Network=container:gluetun`. Every single packet — torrent peer connections, DNS lookups, tracker announces, WebUI traffic — enters and exits through Gluetun's WireGuard tunnel.
+The key concept: **qBittorrent (`qbt`) has no network of its own.** It lives entirely inside Gluetun's network namespace via `Network=container:glt`. Every single outbound packet — torrent peer connections, DHT, DNS lookups, and tracker announces — enters and exits through Gluetun's Mullvad WireGuard tunnel.
+
+Meanwhile, the \*arr apps (`parr`, `rarr`, `sarr`) sit outside the VPN on `media.network`: they query indexers/metadata directly over HTTPS (avoiding VPN rate-limits and Cloudflare blocks, per Servarr best practices) and talk to qBittorrent's WebUI internally at `http://glt:8080`.
 
 ---
 
-## Files Created
+## Files
 
 | File | Purpose |
 |------|---------|
-| [`gluetun.container`](file:///c:/Users/brett/OneDrive/Documents/workspace/Home_Server/vpn-torrent/gluetun.container) | VPN gateway container (Mullvad WireGuard) |
-| [`qbittorrent.container`](file:///c:/Users/brett/OneDrive/Documents/workspace/Home_Server/vpn-torrent/qbittorrent.container) | Headless torrent client, routed through Gluetun |
-| [`qbt-config.volume`](file:///c:/Users/brett/OneDrive/Documents/workspace/Home_Server/vpn-torrent/qbt-config.volume) | Persistent volume for qBittorrent settings |
-| [`scripts/install.sh`](file:///c:/Users/brett/OneDrive/Documents/workspace/Home_Server/vpn-torrent/scripts/install.sh) | Deployment script (root, deploys to `/etc/containers/systemd/users/`) |
+| [`glt.container`](./glt.container) | VPN gateway container (Mullvad WireGuard), attached to `media.network` |
+| [`qbt.container`](./qbt.container) | Headless torrent client (`Network=container:glt`), mounts `/home/admin/media:/media:z` |
+| [`qbt-data.volume`](./qbt-data.volume) | Persistent named volume for qBittorrent settings & resume data |
+| [`scripts/install.sh`](./scripts/install.sh) | Deployment script (root, deploys to `/etc/containers/systemd/users/`) |
 
 ---
 
 ## The Kill Switch — How It Works
 
-Gluetun's kill switch is **on by default and cannot accidentally be disabled.** Here's what it does:
+Gluetun's kill switch is **on by default and cannot accidentally be disabled.**
 
-When Gluetun starts, it configures `iptables` rules inside its network namespace that **only allow traffic through the WireGuard tunnel interface (`wg0`)**. The rules look conceptually like this:
+When Gluetun starts, it configures `iptables` rules inside its network namespace that **only allow outbound internet traffic through the WireGuard tunnel interface (`tun0`/`wg0`)**:
 
-```
-ALLOW traffic on wg0 (the VPN tunnel)
-ALLOW traffic on lo (localhost, for WebUI access)
+```text
+ALLOW outbound internet traffic on the VPN tunnel interface
+ALLOW local WebUI traffic on port 8080 (lo + media.network via FIREWALL_INPUT_PORTS=8080)
 DROP everything else
 ```
 
 If the VPN connection drops:
-1. The `wg0` interface goes down
-2. The only remaining allowed interface is `lo` (localhost)
-3. **All outbound traffic is blocked** — no DNS leaks, no peer connections, nothing
-4. Gluetun automatically attempts to reconnect
-5. Once reconnected, traffic resumes through the new tunnel
+1. The WireGuard tunnel interface goes down
+2. **All outbound internet traffic is blocked** — no DNS leaks, no peer connections, nothing
+3. Gluetun automatically attempts to reconnect
+4. Once reconnected, traffic resumes through the new tunnel
 
-Because qBittorrent shares this same network namespace, it is subject to the exact same iptables rules. It physically **cannot** send traffic outside the tunnel — there is no route, no interface, no way out.
+Because `qbt` shares this exact network namespace, it is subject to the same kernel `iptables` rules. It physically **cannot** send torrent traffic outside the tunnel.
 
 > [!IMPORTANT]
-> This is fundamentally different from software-level kill switches in VPN apps (which can fail or be misconfigured). The kill switch here operates at the **kernel firewall level** inside an isolated network namespace. The only way to bypass it would be to break out of the container — which defeats the entire point of containerization.
+> Unlike software-level kill switches in desktop VPN apps (which can fail or race), this kill switch operates at the **kernel firewall level** inside an isolated network namespace.
 
 ---
 
-## Why Ports Are Published on Gluetun, Not qBittorrent
-
-This is the most unintuitive part of the setup:
+## Why Ports & Networks Are Declared on `glt`, Not `qbt`
 
 ```ini
-# In gluetun.container:
-PublishPort=8080:8080    # ← qBittorrent's WebUI port, declared HERE
+# In glt.container:
+Network=media.network
+Environment=FIREWALL_INPUT_PORTS=8080
+PublishPort=8080:8080      # ← qBittorrent's WebUI port, declared HERE
 
-# In qbittorrent.container:
-Network=container:gluetun  # ← shares Gluetun's network, NO ports here
+# In qbt.container:
+Network=container:glt      # ← shares Gluetun's network, NO ports here
 ```
 
-Because qBittorrent has `Network=container:gluetun`, it doesn't have its own IP address or network interfaces. It's as if qBittorrent is a second process running inside Gluetun. When qBittorrent binds to port `8080`, it's binding to Gluetun's network interface. So the port must be published on Gluetun's container definition.
+Because `qbt` sets `Network=container:glt`, it has no separate IP address or interfaces—when qBittorrent binds `:8080`, it binds inside `glt`'s network namespace:
+- `PublishPort=8080:8080` exposes the WebUI to your host/LAN.
+- `Network=media.network` + `FIREWALL_INPUT_PORTS=8080` allows `rarr` and `sarr` to send torrents to `http://glt:8080` over the internal Podman bridge without exposing torrent traffic outside the VPN.
 
 ---
 
 ## Mullvad WireGuard Credentials
 
-Before starting, you need two values from Mullvad:
-
-### How to Get Them
-
-1. Log into your [Mullvad account](https://mullvad.net/en/account)
-2. Go to **WireGuard configuration** (or directly: https://mullvad.net/en/account/wireguard-config)
-3. Generate a key or download a `.conf` file
-4. Open the `.conf` file — it looks like:
+1. Log into your [Mullvad account](https://mullvad.net/en/account) and open the [WireGuard config generator](https://mullvad.net/en/account/wireguard-config).
+2. Generate a key and download a `.conf` file:
 
 ```ini
 [Interface]
 PrivateKey = aB1cD2eF3gH4iJ5kL6mN7oP8qR9sT0uV1wX2yZ3a4=    ← WIREGUARD_PRIVATE_KEY
 Address = 10.68.123.45/32                                      ← WIREGUARD_ADDRESSES
-
-[Peer]
-PublicKey = ...
-Endpoint = ...
 ```
 
-5. Edit [`gluetun.container`](file:///c:/Users/brett/OneDrive/Documents/workspace/Home_Server/vpn-torrent/gluetun.container) and replace the two placeholder values.
+3. Set `WIREGUARD_PRIVATE_KEY` and `WIREGUARD_ADDRESSES` in `/etc/containers/systemd/users/glt.env` (seeded from `glt.env.example`, or auto-migrated from an existing `glt.container` on first re-deploy).
 
 > [!CAUTION]
-> The `WIREGUARD_PRIVATE_KEY` is a secret. After deploying, the `gluetun.container` file has `chmod 640` (readable only by root and your user). Do not commit this value to a public Git repo. For production, consider using Podman secrets or an environment file with restricted permissions (like your Elasticsearch `elastic.env` pattern).
+> `glt.env` holds your `WIREGUARD_PRIVATE_KEY` (`root:admin`, `chmod 640`) and is preserved untouched whenever you re-run `scripts/install.sh`. Do not commit a populated `glt.env` to Git.
 
 ---
 
@@ -112,57 +109,81 @@ Endpoint = ...
 flowchart TD
     DT["default.target<br/>(user session start)"]
     NET["network-online.target"]
-    GL["gluetun.service"]
-    QB["qbittorrent.service"]
-    
+    MNET["media-network.service"]
+    GL["glt.service"]
+    QB["qbt.service"]
+
     DT -->|"WantedBy"| GL
     DT -->|"WantedBy"| QB
     NET -->|"After + Wants"| GL
+    MNET -->|"Requires + After"| GL
     GL -->|"Requires + After"| QB
 ```
 
-- `gluetun.service` waits for network, then establishes the VPN tunnel
-- `qbittorrent.service` has `Requires=gluetun.service` — it **will not start** unless Gluetun is running, and **will stop** if Gluetun stops
-- Both start automatically on boot via `WantedBy=default.target` + lingering
+- `glt.service` waits for host networking and `media.network`, then establishes the Mullvad tunnel.
+- `qbt.service` has `Requires=glt.service` + `After=glt.service` — it **will not start** unless `glt` is running, and **stops** if `glt` stops.
+- If you restart `glt.service`, always restart `qbt.service` too (`systemctl --user restart glt.service qbt.service`) so `qbt` attaches to the fresh network namespace.
 
 ---
 
 ## Deployment Steps
 
 ```bash
-# 1. Edit gluetun.container with your Mullvad WireGuard credentials first!
+# 1. Ensure Mullvad WireGuard credentials are populated in glt.container
 
-# 2. Run the install script
-sudo ./vpn-torrent/scripts/install.sh admin
+# 2. Deploy Quadlets (copies media.network from ../arr/ automatically if present)
+sudo ./mediaServer/vpn/scripts/install.sh admin
 
-# 3. Start the stack (Gluetun first, then qBittorrent follows via dependency)
-systemctl --user start gluetun.service
+# 3. Reload systemd user units and start the stack
+systemctl --user daemon-reload
+systemctl --user start glt.service qbt.service
 
 # 4. Check Gluetun connected to Mullvad
-journalctl --user -u gluetun.service -f
-# Look for: "healthy!" or "VPN is up"
+podman logs --tail 40 glt
 
-# 5. Start qBittorrent
-systemctl --user start qbittorrent.service
-
-# 6. Get the initial WebUI password from logs
-journalctl --user -u qbittorrent.service | grep -i password
-
-# 7. Open WebUI at http://<server-ip>:8080
-#    Paste magnet links directly into the WebUI
+# 5. Get initial qBittorrent WebUI temporary password from logs (first boot)
+podman logs qbt | grep -i password
 ```
+
+---
+
+## Required qBittorrent WebUI Settings (`http://<server-ip>:8080`)
+
+1. **Bind strictly to Gluetun's VPN interface *(prevents `DHT: 0 nodes` / metadata stalls)*:**
+   - **Settings → Advanced → Network interface:** **`tun0`** *(prevents libtorrent from binding to `eth0` during container startup and acts as a second kill switch)*.
+   - **Settings → Advanced → Optional IP address to bind to:** **`All IPv4 addresses`** *(avoid hardcoding the `10.x.x.x` IP so it keeps working if you ever rotate your Mullvad key)*.
+
+2. **Connection & BitTorrent Protocol:**
+   - **Settings → Connection → Proxy Server → Type:** **`None`**
+   - **Settings → Connection → Peer connection protocol:** **`TCP and uTP`**
+   - **Settings → BitTorrent:** Enable **DHT** and **PeX**; set **Encryption mode** to **`Allow encryption`** *(not "Require encryption")*.
+
+3. **Downloads, Categories & Extension Filtering *(for \*arr hardlinks & safety)*:**
+   - **Settings → Downloads → Default Torrent Management Mode:** **`Automatic`**
+   - **Settings → Downloads → Default Save Path:** `/media/downloads`
+   - **Categories:** `movies` (`/media/downloads/movies`) and `tv` (`/media/downloads/tv`)
+   - **Settings → Downloads → Excluded file names:** Enable and block risky executable/script extensions (`*.exe`, `*.bat`, `*.cmd`, `*.scr`, `*.vbs`, `*.js`, `*.ps1`, `*.msi`, `*.lnk`, `*.dll`).
 
 ---
 
 ## Verifying the VPN Is Working
 
-From inside the qBittorrent container, check your public IP:
+From inside the `qbt` container, check your public IP:
 
 ```bash
-podman exec qbittorrent curl -s https://am.i.mullvad.net/connected
+podman exec qbt curl -s https://am.i.mullvad.net/connected
 ```
 
-This should return something like:
-> `You are connected to Mullvad (server xx-xxx-wg-001). Your IP address is xxx.xxx.xxx.xxx`
+Expected output:
+> `You are connected to Mullvad (server ...). Your IP address is ...`
 
-If Gluetun is down, this command will **time out** (kill switch working).
+If `glt` is down, this command will **time out** (kill switch working).
+
+### Troubleshooting Logs
+```bash
+# Gluetun tunnel, MTU, and public IP logs
+podman logs --tail 40 glt
+
+# qBittorrent interface binding, DHT, and WebAPI logs
+podman exec qbt tail -n 40 /config/qBittorrent/logs/qbittorrent.log
+```

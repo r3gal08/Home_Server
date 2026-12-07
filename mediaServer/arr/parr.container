@@ -4,16 +4,16 @@
 # Notes:
 #   - Purpose: Centrally manages torrent indexers and syncs them automatically
 #     to Radarr (http://rarr:7878) and Sonarr (http://sarr:8989) over media.network.
-#   - VPN Anonymity: Configure an Indexer Proxy in Prowlarr (Settings -> Indexers ->
-#     Indexer Proxies -> HTTP(S)) pointing to http://glt:8888 (Gluetun's built-in
-#     HTTP proxy) so every indexer query and .torrent fetch exits through Mullvad VPN.
+#   - No VPN Routing: Per Servarr best practices, indexer queries run directly over
+#     HTTPS (not through Mullvad) to avoid shared-VPN rate limits, CAPTCHAs, and
+#     tracker bans. Only actual torrent downloads in qbt go through Gluetun VPN.
 #   - WebUI: Access at http://<server-ip>:9696
 #
 
 [Unit]
 Description=Prowlarr Indexer Manager
-After=network-online.target glt.service
-Wants=network-online.target glt.service
+After=network-online.target
+Wants=network-online.target
 
 [Container]
 Image=lscr.io/linuxserver/prowlarr:latest
@@ -30,8 +30,7 @@ Environment=TZ=America/Halifax
 Volume=parr-config.volume:/config
 
 # ---- Network ----
-# Shared bridge network for reaching glt:8888 (HTTP proxy), glt:8080 (qBittorrent),
-# rarr:7878, and sarr:8989 by container name (via ContainerName)
+# Shared bridge network for reaching rarr:7878 & sarr:8989 by container name (via ContainerName)
 Network=media.network
 
 # ---- Ports ----

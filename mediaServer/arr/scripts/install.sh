@@ -38,7 +38,6 @@ if systemctl is-active --quiet firewalld; then
   # 9696/tcp: Prowlarr WebUI
   # 7878/tcp: Radarr WebUI
   # 8989/tcp: Sonarr WebUI
-  # Note: Gluetun HTTP proxy (8888) is intentionally kept internal to media.network
   firewall-cmd --add-port=9696/tcp --permanent
   firewall-cmd --add-port=7878/tcp --permanent
   firewall-cmd --add-port=8989/tcp --permanent
@@ -101,11 +100,11 @@ echo ""
 echo "==> Installation complete!"
 echo ""
 echo "Next steps (as user '${TARGET_USER}'):"
-echo "  1. Re-run vpn/scripts/install.sh if you haven't deployed the updated glt/qbt Quadlets yet:"
-echo "       sudo ../../vpn/scripts/install.sh ${TARGET_USER}"
+echo "  1. Re-run mediaServer/vpn/scripts/install.sh if you haven't deployed the updated glt/qbt Quadlets yet:"
+echo "       sudo ./mediaServer/vpn/scripts/install.sh ${TARGET_USER}"
 echo "  2. Reload systemd user units:"
 echo "       systemctl --user daemon-reload"
-echo "  3. Restart VPN + qBittorrent so they attach to media.network and enable the HTTP proxy:"
+echo "  3. Restart VPN + qBittorrent so they attach to media.network:"
 echo "       systemctl --user restart glt.service qbt.service"
 echo "  4. Start the *arr stack:"
 echo "       systemctl --user start parr.service rarr.service sarr.service"

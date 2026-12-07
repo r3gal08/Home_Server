@@ -6,9 +6,9 @@
 #     It acts as a network gateway — any container that sets Network=container:glt
 #     will have ALL its traffic routed through this tunnel. If the tunnel drops,
 #     traffic stops entirely (built-in kill switch).
-#   - HTTP Proxy: Built-in HTTP proxy (port 8888) is enabled for internal use on
-#     media.network so Prowlarr can route all indexer lookups through the VPN.
-#     Port 8888 is intentionally NOT published to the host LAN.
+#   - Scope: Only torrent client traffic (qbt) is routed through this VPN.
+#     *arr containers (parr, rarr, sarr) intentionally stay off the VPN per
+#     Servarr best practices and only reach qbt's WebUI API over media.network (:8080).
 #   - Kill Switch: Gluetun implements a kill switch via iptables rules inside
 #     the container's network namespace. If the VPN connection drops, all outbound
 #     traffic is blocked automatically — no configuration needed.
@@ -42,27 +42,19 @@ Environment=TZ=America/Halifax
 Environment=VPN_SERVICE_PROVIDER=mullvad
 Environment=VPN_TYPE=wireguard
 
-# Mullvad WireGuard credentials
+# Mullvad WireGuard credentials (stored in glt.env so re-deploys never overwrite keys)
 # Generate these at: https://mullvad.net/en/account/wireguard-config
-# Download a .conf file, then extract PrivateKey and Address from it.
-Environment=WIREGUARD_PRIVATE_KEY=<your_base64_private_key>
-Environment=WIREGUARD_ADDRESSES=<your_assigned_ip/32>
+EnvironmentFile=/etc/containers/systemd/users/glt.env
 
 # Server selection — Mullvad servers in Sweden
 Environment=SERVER_COUNTRIES=Sweden
 
-# Built-in HTTP proxy (internal only on media.network, port 8888)
-# Used by Prowlarr to route indexer searches and .torrent fetches through the VPN
-Environment=HTTPPROXY=on
-Environment=HTTPPROXY_LOG=on
-
-# Allow internal media.network containers (Prowlarr, Radarr, Sonarr) to reach
-# qBittorrent WebUI (8080) and Gluetun's HTTP proxy (8888)
-Environment=FIREWALL_INPUT_PORTS=8080,8888
+# Allow internal media.network containers (rarr, sarr, parr) to reach qBittorrent WebUI (8080)
+Environment=FIREWALL_INPUT_PORTS=8080
 
 # ---- Network ----
-# Shared bridge network so Prowlarr/Radarr/Sonarr can reach http://glt:8080 and http://glt:8888
-# This does mean this module requires contents from arr/ to be deployed as well
+# Shared bridge network so Radarr/Sonarr can reach qBittorrent at http://glt:8080
+# This does mean this module requires media.network from arr/ to be deployed as well
 # ContainerName=glt automatically registers 'glt' in Podman's bridge DNS
 Network=media.network
 
@@ -72,6 +64,19 @@ PublishPort=8080:8080
 
 # ---- Resource Limits ----
 PodmanArgs=--memory 1g
+
+# ---- Health Check ----
+# Uses Gluetun's built-in healthcheck (queries its internal 127.0.0.1:9999 server
+# to verify the Mullvad WireGuard tunnel is up and passing traffic)
+HealthCmd=/gluetun-entrypoint healthcheck
+HealthInterval=30s
+HealthTimeout=10s
+HealthRetries=3
+HealthStartPeriod=15s
+
+# Signal systemd READY only after the VPN healthcheck passes, so qbt.service
+# (which has After=glt.service) waits until tun0 is actually up before starting
+Notify=healthy
 
 [Service]
 Restart=on-failure
