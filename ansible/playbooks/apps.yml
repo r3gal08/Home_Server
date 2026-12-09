@@ -1,0 +1,19 @@
+---
+# Self-Hosted Applications & Utilities Playbook (Phase 2)
+# Targets: app_nodes
+
+- name: Converge self-hosted applications and utilities
+  hosts: app_nodes
+  gather_facts: true
+  roles: []
+    # Phase 2 roles (uncommented as each role is added):
+    # - role: donetick
+    #   tags: [apps, donetick]
+    # - role: nightlio
+    #   tags: [apps, nightlio]
+    # - role: minecraft
+    #   tags: [apps, minecraft]
+    # - role: yt_downloader
+    #   tags: [apps, yt_downloader]
+    # - role: rclone
+    #   tags: [apps, rclone]

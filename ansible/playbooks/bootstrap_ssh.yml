@@ -1,0 +1,12 @@
+---
+# First-time usage:
+#   ANSIBLE_CONFIG=./ansible.cfg ANSIBLE_HOST_KEY_CHECKING=False \
+#     ansible-playbook playbooks/bootstrap_ssh.yml -k -K
+
+- name: Bootstrap SSH key authentication between control node and managed hosts
+  hosts: all
+  gather_facts: true
+  roles:
+    - role: ssh_bootstrap
+      tags:
+        - ssh_bootstrap

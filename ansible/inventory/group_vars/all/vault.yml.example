@@ -1,0 +1,34 @@
+---
+# Ansible Vault Template
+#
+# DO NOT put real secrets in this `.example` file.
+# Instead, create the encrypted `vault.yml` from Linux control node:
+#
+#   cd ansible
+#   cp inventory/group_vars/all/vault.yml.example inventory/group_vars/all/vault.yml
+#   ansible-vault encrypt inventory/group_vars/all/vault.yml
+#   EDITOR=vim ansible-vault edit inventory/group_vars/all/vault.yml
+#
+# Once encrypted (header begins with `$ANSIBLE_VAULT;1.1;AES256`), `vault.yml`
+# is safe to sync in OneDrive and commit to Git.
+
+# ---- Bare-Metal Caddy & DuckDNS (/etc/caddy/caddy.env & DuckDNS updater) ----
+vault_duckdns_domain: "fuckoleary"
+vault_duckdns_api_token: "replace-with-duckdns-token"
+
+# ---- Media VPN / Gluetun (/etc/containers/systemd/users/glt.env) ----
+vault_mullvad_wg_private_key: "replace-with-mullvad-base64-private-key"
+vault_mullvad_wg_addresses: "10.x.x.x/32"
+
+# ---- Elastic Stack (/etc/containers/systemd/users/elastic.env) ----
+vault_elastic_password: "replace-with-strong-elastic-password"
+vault_kibana_password: "replace-with-strong-kibana-system-password"
+
+# ---- Elastic Fleet / Agent Enrollment (optional until automating agent rollout) ----
+vault_fleet_server_service_token: ""
+vault_elastic_agent_enrollment_token: ""
+
+# ---- Application Secrets (optional overrides; auto-generated if left blank) ----
+vault_dt_jwt_secret: ""
+vault_ngo_secret_key: ""
+vault_ngo_jwt_secret: ""

@@ -1,0 +1,11 @@
+---
+# Site-wide environment variables (role-internal defaults live in each role's defaults/main.yml)
+
+timezone: "America/Halifax"
+
+podman_user: "admin"
+podman_group: "admin"
+quadlet_dir: "/etc/containers/systemd/users"
+media_dir: "/home/{{ podman_user }}/media"
+
+ssh_bootstrap_key_path: "~/.ssh/id_ed25519_homeserver"

@@ -1,0 +1,30 @@
+---
+# Ensure a container bind-mount directory exists with a persistent SELinux fcontext.
+# Expected vars: dir_path (optional: dir_owner, dir_group, dir_mode, dir_setype)
+
+- name: Ensure {{ dir_path }} exists
+  ansible.builtin.file:
+    path: "{{ dir_path }}"
+    state: directory
+    owner: "{{ dir_owner | default(podman_user) }}"
+    group: "{{ dir_group | default(podman_group) }}"
+    mode: "{{ dir_mode | default('0750') }}"
+    setype: "{{ dir_setype | default('container_file_t') }}"
+
+- name: Register SELinux fcontext for {{ dir_path }}
+  community.general.sefcontext:
+    target: "{{ dir_path }}(/.*)?"
+    setype: "{{ dir_setype | default('container_file_t') }}"
+    state: present
+  register: _sefcontext
+  when: (ansible_facts.selinux | default({})).status | default('disabled') == 'enabled'
+
+- name: Apply SELinux labels to {{ dir_path }}
+  ansible.builtin.command:
+    argv:
+      - restorecon
+      - -irv
+      - "{{ dir_path }}"
+  register: _restorecon
+  changed_when: _restorecon.stdout | length > 0
+  when: _sefcontext.changed | default(false)

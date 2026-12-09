@@ -1,0 +1,49 @@
+---
+- name: Ensure rootless Podman user exists and gather account metadata
+  ansible.builtin.user:
+    name: "{{ podman_user }}"
+    state: present
+  register: _podman_user_info
+  tags:
+    - always
+
+- name: Export rootless Podman UID, home directory, and user D-Bus environment facts
+  ansible.builtin.set_fact:
+    podman_uid: "{{ _podman_user_info.uid }}"
+    podman_gid: "{{ _podman_user_info.group }}"
+    podman_home: "{{ _podman_user_info.home }}"
+    podman_xdg_runtime_dir: "/run/user/{{ _podman_user_info.uid }}"
+    podman_user_bus_env:
+      XDG_RUNTIME_DIR: "/run/user/{{ _podman_user_info.uid }}"
+      DBUS_SESSION_BUS_ADDRESS: "unix:path=/run/user/{{ _podman_user_info.uid }}/bus"
+  tags:
+    - always
+
+- name: Configure cgroup v2 resource delegation for user@.service
+  ansible.builtin.copy:
+    dest: /etc/systemd/system/user@.service.d/delegate.conf
+    owner: root
+    group: root
+    mode: "0644"
+    content: |
+      [Service]
+      Delegate=yes
+  notify: Reload system systemd
+
+- name: Enable systemd lingering for {{ podman_user }}
+  ansible.builtin.command:
+    cmd: "loginctl enable-linger {{ podman_user }}"
+    creates: "/var/lib/systemd/linger/{{ podman_user }}"
+
+- name: Ensure user@{{ podman_uid }}.service is running
+  ansible.builtin.systemd_service:
+    name: "user@{{ podman_uid }}.service"
+    state: started
+
+- name: Ensure system-wide rootless Quadlet directory exists
+  ansible.builtin.file:
+    path: "{{ quadlet_dir }}"
+    state: directory
+    owner: root
+    group: root
+    mode: "0755"

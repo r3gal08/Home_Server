@@ -1,0 +1,55 @@
+---
+- name: Verify managed node is a RHEL / Rocky Linux family system
+  ansible.builtin.assert:
+    that:
+      - ansible_facts.os_family == "RedHat"
+    fail_msg: "Unsupported OS family '{{ ansible_facts.os_family }}' (expected RedHat/Rocky)."
+
+- name: Check if inventory vault.yml exists on control node
+  ansible.builtin.stat:
+    path: "{{ inventory_dir }}/group_vars/all/vault.yml"
+  register: _vault_file_stat
+  delegate_to: localhost
+  become: false
+  run_once: true
+
+- name: Read raw vault.yml header from disk
+  ansible.builtin.slurp:
+    src: "{{ inventory_dir }}/group_vars/all/vault.yml"
+  register: _vault_raw
+  no_log: true
+  delegate_to: localhost
+  become: false
+  run_once: true
+  when: _vault_file_stat.stat.exists
+
+- name: Assert vault.yml is encrypted with ansible-vault
+  ansible.builtin.assert:
+    that:
+      - (_vault_raw.content | b64decode).startswith('$ANSIBLE_VAULT;')
+    fail_msg: >-
+      SECURITY ERROR: inventory/group_vars/all/vault.yml exists in plaintext!
+      Run: ansible-vault encrypt inventory/group_vars/all/vault.yml
+  run_once: true
+  when: _vault_file_stat.stat.exists
+
+- name: Ensure EPEL repository is installed
+  ansible.builtin.dnf:
+    name: epel-release
+    state: present
+
+- name: Install core host & SELinux management packages
+  ansible.builtin.dnf:
+    name: "{{ common_packages }}"
+    state: present
+
+- name: Configure host timezone
+  community.general.timezone:
+    name: "{{ timezone }}"
+
+- name: Ensure firewalld is enabled and active
+  ansible.builtin.systemd_service:
+    name: firewalld.service
+    enabled: true
+    state: started
+  when: common_manage_firewalld | bool

@@ -1,0 +1,13 @@
+---
+# Edge Networking & Bare-Metal Reverse Proxy Playbook (Phase 4)
+# Targets: edge_nodes
+
+- name: Converge bare-metal WireGuard, split-horizon dnsmasq, and Caddy reverse proxy
+  hosts: edge_nodes
+  gather_facts: true
+  roles: []
+    # Phase 4 roles (uncommented as each role is added):
+    # - role: wireguard
+    #   tags: [edge, wireguard]
+    # - role: caddy
+    #   tags: [edge, caddy]

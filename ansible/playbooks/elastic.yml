@@ -1,0 +1,19 @@
+---
+# Observability / Elastic Stack & Fleet Agents Playbook (Phase 4)
+# Targets: elastic_servers and elastic_agents
+
+- name: Converge Elasticsearch and Kibana Quadlet stack
+  hosts: elastic_servers
+  gather_facts: true
+  roles: []
+    # Phase 4 role:
+    # - role: elastic_stack
+    #   tags: [elastic, elastic_stack]
+
+- name: Converge Fleet Server and Elastic Agents across monitored hosts
+  hosts: elastic_agents
+  gather_facts: true
+  roles: []
+    # Phase 4 role:
+    # - role: elastic_agent
+    #   tags: [elastic, elastic_agent]

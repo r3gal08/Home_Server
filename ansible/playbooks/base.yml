@@ -1,0 +1,19 @@
+---
+# Phase 1 Base Host & Rootless Podman Foundation Playbook
+#
+# Prepares Rocky Linux hosts with EPEL, base packages, SELinux tooling, firewalld,
+# cgroup v2 delegation, user lingering, and `/etc/containers/systemd/users`.
+
+- name: Converge base Rocky Linux host and rootless Podman Quadlet prerequisites
+  hosts: all
+  gather_facts: true
+  roles:
+    - role: common
+      tags:
+        - base
+        - common
+
+    - role: podman_quadlet
+      tags:
+        - base
+        - podman_quadlet

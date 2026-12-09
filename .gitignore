@@ -1,0 +1,13 @@
+# Ansible local artifacts & unencrypted password files
+*.retry
+.vault_pass
+.vault_pass.*
+*.vault_pass
+
+# Never commit unencrypted live .env or private key files
+caddy.env
+glt.env
+dt.env
+ngo.env
+*.key
+rclone.conf

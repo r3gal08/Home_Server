@@ -1,0 +1,9 @@
+---
+# Defaults for ssh_bootstrap role
+ssh_bootstrap_key_path: "~/.ssh/id_ed25519_homeserver"
+ssh_bootstrap_key_type: "ed25519"
+ssh_bootstrap_key_comment: "ansible-control->homeserver"
+ssh_bootstrap_force_regenerate: false
+ssh_bootstrap_target_user: "{{ ansible_user }}"
+ssh_bootstrap_configure_client: true
+ssh_bootstrap_disable_password_auth: false

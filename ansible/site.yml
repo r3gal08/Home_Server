@@ -1,0 +1,24 @@
+---
+# Master Infrastructure Playbook
+#
+# Converges the entire Home_Server infrastructure in dependency order:
+#   1. Base OS & rootless Podman Quadlet foundation
+#   2. Edge networking & reverse proxy (WireGuard, dnsmasq, Caddy)
+#   3. Media storage, VPN, *arr automation, and Jellyfin
+#   4. Elastic Stack & Fleet/Elastic Agents
+#   5. Self-hosted applications & utilities
+
+- name: Import base host and Podman Quadlet foundation
+  ansible.builtin.import_playbook: playbooks/base.yml
+
+- name: Import bare-metal edge networking and reverse proxy
+  ansible.builtin.import_playbook: playbooks/edge.yml
+
+- name: Import media server and automation stack
+  ansible.builtin.import_playbook: playbooks/media.yml
+
+- name: Import Elastic observability stack and agents
+  ansible.builtin.import_playbook: playbooks/elastic.yml
+
+- name: Import self-hosted applications and utilities
+  ansible.builtin.import_playbook: playbooks/apps.yml
