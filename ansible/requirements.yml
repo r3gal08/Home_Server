@@ -1,10 +1,11 @@
 ---
+# Currently pulling dependencies for a Rocky 8 host. Consider upgrading packages if upgrading to Rocky 9 or later.
 collections:
   - name: ansible.posix
-    version: ">=1.5.0"
+    version: ">=1.5.0,<2.0.0"
   - name: community.general
-    version: ">=8.0.0"
+    version: ">=8.0.0,<10.0.0"
   - name: community.crypto
-    version: ">=2.15.0"
+    version: ">=2.15.0,<3.0.0"
   - name: containers.podman
-    version: ">=1.12.0"
+    version: ">=1.12.0,<2.0.0"

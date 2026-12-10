@@ -1,9 +1,7 @@
 ---
 timezone: "America/Halifax"
-common_manage_firewalld: true
 
 common_packages:
-  - acl
   - podman
   - firewalld
   - policycoreutils-python-utils

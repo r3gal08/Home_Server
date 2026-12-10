@@ -8,7 +8,8 @@
     dest: "{{ image_build_dir }}/"
     owner: "{{ podman_user }}"
     group: "{{ podman_group }}"
-    mode: preserve
+    directory_mode: "0755"
+    mode: "0644"
   register: _image_ctx
 
 - name: Build {{ image_name }}:{{ image_tag | default('latest') }} in rootless storage

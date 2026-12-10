@@ -7,18 +7,28 @@
   tags:
     - always
 
+# Non-interactive Ansible/SSH sessions often lack pam_systemd env vars, so export
+# XDG_RUNTIME_DIR and DBUS_SESSION_BUS_ADDRESS for `systemctl --user` and rootless Podman.
 - name: Export rootless Podman UID, home directory, and user D-Bus environment facts
   ansible.builtin.set_fact:
     podman_uid: "{{ _podman_user_info.uid }}"
-    podman_gid: "{{ _podman_user_info.group }}"
     podman_home: "{{ _podman_user_info.home }}"
-    podman_xdg_runtime_dir: "/run/user/{{ _podman_user_info.uid }}"
     podman_user_bus_env:
       XDG_RUNTIME_DIR: "/run/user/{{ _podman_user_info.uid }}"
       DBUS_SESSION_BUS_ADDRESS: "unix:path=/run/user/{{ _podman_user_info.uid }}/bus"
   tags:
     - always
 
+- name: Ensure user@.service systemd drop-in directory exists
+  ansible.builtin.file:
+    path: /etc/systemd/system/user@.service.d
+    state: directory
+    owner: root
+    group: root
+    mode: "0755"
+
+# By default, systemd doesn't allow unprivileged user sessions (user@.service) to manage memory / cpu / pids cgroup controllers. 
+# Without Delegate=yes, rootless Podman can't enforce PodmanArgs=--memory ...
 - name: Configure cgroup v2 resource delegation for user@.service
   ansible.builtin.copy:
     dest: /etc/systemd/system/user@.service.d/delegate.conf

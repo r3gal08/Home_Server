@@ -17,14 +17,11 @@
     setype: "{{ dir_setype | default('container_file_t') }}"
     state: present
   register: _sefcontext
-  when: (ansible_facts.selinux | default({})).status | default('disabled') == 'enabled'
+  when: ansible_facts.selinux.status == "enabled"
 
 - name: Apply SELinux labels to {{ dir_path }}
   ansible.builtin.command:
-    argv:
-      - restorecon
-      - -irv
-      - "{{ dir_path }}"
+    cmd: "restorecon -irv {{ dir_path }}"
   register: _restorecon
   changed_when: _restorecon.stdout | length > 0
   when: _sefcontext.changed | default(false)
