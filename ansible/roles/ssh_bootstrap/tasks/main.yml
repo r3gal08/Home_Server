@@ -8,7 +8,7 @@
   become: false
   run_once: true
 
-- name: Generate SSH keypair on control node if missing
+- name: Generate default Ed25519 SSH keypair on control node if missing
   community.crypto.openssh_keypair:
     path: "{{ ssh_bootstrap_key_path | expanduser }}"
     type: "{{ ssh_bootstrap_key_type }}"
@@ -26,34 +26,3 @@
     key: "{{ _ssh_keypair.public_key }}"
     state: present
     manage_dir: true
-
-- name: Configure ~/.ssh/config entry on control node
-  ansible.builtin.blockinfile:
-    path: "{{ ((ssh_bootstrap_key_path | expanduser) | dirname) }}/config"
-    create: true
-    mode: "0600"
-    marker: "# {mark} ANSIBLE MANAGED HOST: {{ inventory_hostname }}"
-    block: |
-      Host {{ inventory_hostname }}{% if ansible_host is defined and ansible_host != inventory_hostname %} {{ ansible_host }}{% endif %}
-          HostName {{ ansible_host | default(inventory_hostname) }}
-          User {{ ssh_bootstrap_target_user }}
-          IdentityFile {{ ssh_bootstrap_key_path | expanduser }}
-          IdentitiesOnly yes
-  delegate_to: localhost
-  become: false
-  throttle: 1
-  when: ssh_bootstrap_configure_client | bool
-
-- name: Deploy SSH key-only hardening drop-in on target host
-  ansible.builtin.copy:
-    dest: /etc/ssh/sshd_config.d/90-ansible-keyonly.conf
-    owner: root
-    group: root
-    mode: "0600"
-    validate: "/usr/sbin/sshd -t -f %s"
-    content: |
-      PasswordAuthentication no
-      KbdInteractiveAuthentication no
-      PermitRootLogin no
-  notify: Reload sshd
-  when: ssh_bootstrap_disable_password_auth | bool

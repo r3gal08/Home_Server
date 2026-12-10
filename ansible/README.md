@@ -25,17 +25,16 @@ ansible-galaxy collection install -r requirements.yml
 
 ## 2. One-Time SSH Key Bootstrap
 
-Generate an Ed25519 keypair on your control node (`~/.ssh/id_ed25519_homeserver`), install it into `admin`'s `authorized_keys` on `192.168.2.56` with valid SELinux contexts, and wire `~/.ssh/config` automatically:
+Generate the default Ed25519 keypair (`~/.ssh/id_ed25519`) on your control node if missing and install it into `admin`'s `authorized_keys` on `192.168.2.56`:
 
 ```bash
 cd ansible
 ANSIBLE_CONFIG=./ansible.cfg ANSIBLE_HOST_KEY_CHECKING=False \
-  ansible-playbook playbooks/bootstrap_ssh.yml -k -K
+  ansible-playbook playbooks/bootstrap_ssh.yml -k
 ```
 
-- `-k` prompts once for your SSH login password (`sshpass` package required for `-k`).
-- `-K` prompts for your `sudo` password on the Rocky Linux server.
-- After this finishes, all future runs authenticate via SSH key (no `-k` needed).
+- `-k` prompts once for `admin`'s SSH login password (`sshpass` package required for `-k`). No `-K` (`root`) is needed for key bootstrap.
+- After this finishes, all future runs authenticate via `~/.ssh/id_ed25519` automatically without `-k`.
 
 ---
 

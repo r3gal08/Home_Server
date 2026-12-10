@@ -18,6 +18,5 @@
     path: "{{ image_build_dir }}"
     state: build
     force: "{{ (image_force_rebuild | default(false) | bool) or _image_ctx.changed }}"
-  become: true
-  become_user: "{{ podman_user }}"
+  become: false
   environment: "{{ podman_user_bus_env }}"
