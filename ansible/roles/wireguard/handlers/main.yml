@@ -1,0 +1,19 @@
+---
+- name: Live-sync WireGuard peers
+  ansible.builtin.shell:
+    cmd: |
+      if systemctl is-active --quiet "wg-quick@{{ wg_interface }}.service"; then
+        wg syncconf "{{ wg_interface }}" <(wg-quick strip "{{ wg_interface }}")
+      fi
+    executable: /bin/bash
+
+- name: Restart dnsmasq
+  ansible.builtin.systemd_service:
+    name: dnsmasq.service
+    daemon_reload: true
+    state: restarted
+
+- name: Reload firewalld
+  ansible.builtin.systemd_service:
+    name: firewalld.service
+    state: reloaded

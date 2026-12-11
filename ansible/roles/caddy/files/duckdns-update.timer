@@ -1,0 +1,10 @@
+[Unit]
+Description=Run DuckDNS IP updater every 5 minutes
+
+[Timer]
+OnBootSec=1min
+OnUnitActiveSec=5min
+Unit=duckdns-update.service
+
+[Install]
+WantedBy=timers.target

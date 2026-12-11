@@ -1,0 +1,9 @@
+---
+elastic_version: "9.5.5"
+elastic_cluster_name: "main-cluster"
+elastic_es_port: 9200
+elastic_kibana_port: 5601
+elastic_fleet_port: 8220
+elastic_host_ip: "{{ ansible_host }}"
+elastic_es_memory: "3g"
+elastic_kibana_memory: "3g"

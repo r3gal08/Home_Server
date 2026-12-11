@@ -1,0 +1,152 @@
+---
+- name: Verify DuckDNS credentials are configured in Vault
+  ansible.builtin.assert:
+    that:
+      - vault_duckdns_domain is defined
+      - vault_duckdns_domain | string | trim | length > 0
+      - vault_duckdns_api_token is defined
+      - vault_duckdns_api_token | string | trim | length > 0
+    fail_msg: "vault_duckdns_domain and vault_duckdns_api_token must be set in inventory/group_vars/all/vault.yml."
+
+- name: Install base Caddy RPM (scaffolds caddy user, service unit, and SELinux defaults)
+  ansible.builtin.dnf:
+    name: caddy
+    state: present
+
+- name: Check if custom DuckDNS Caddy binary exists
+  ansible.builtin.stat:
+    path: "{{ caddy_custom_bin }}"
+  register: _caddy_bin
+
+- name: Download official Caddy binary with caddy-dns/duckdns plugin
+  ansible.builtin.get_url:
+    url: "https://caddyserver.com/api/download?os=linux&arch={{ caddy_arch_map[ansible_facts.architecture] }}&p=github.com/caddy-dns/duckdns"
+    dest: "{{ caddy_custom_bin }}"
+    owner: root
+    group: root
+    mode: "0755"
+    force: "{{ caddy_upgrade_binary | bool }}"
+  register: _caddy_dl
+  when: (not _caddy_bin.stat.exists) or (caddy_upgrade_binary | bool)
+  notify: Restart caddy
+
+- name: Verify custom Caddy binary includes dns.providers.duckdns module
+  ansible.builtin.command:
+    cmd: "{{ caddy_custom_bin }} list-modules"
+  register: _caddy_modules
+  changed_when: false
+  failed_when: "'dns.providers.duckdns' not in _caddy_modules.stdout"
+  when:
+    - not ansible_check_mode
+    - (_caddy_dl.changed | default(false)) or _caddy_bin.stat.exists
+
+- name: Register persistent httpd_exec_t SELinux fcontext on custom Caddy binary
+  community.general.sefcontext:
+    target: "{{ caddy_custom_bin }}"
+    setype: httpd_exec_t
+    state: present
+  register: _caddy_sefcontext
+  when: ansible_facts.selinux.status == "enabled"
+
+- name: Apply SELinux label to custom Caddy binary
+  ansible.builtin.command:
+    cmd: "restorecon -iv {{ caddy_custom_bin }}"
+  register: _caddy_restorecon
+  changed_when: _caddy_restorecon.stdout | length > 0
+  when:
+    - ansible_facts.selinux.status == "enabled"
+    - (_caddy_sefcontext.changed | default(false)) or (_caddy_dl.changed | default(false))
+
+- name: Allow Caddy to connect to local backends and DuckDNS/ACME under SELinux
+  ansible.posix.seboolean:
+    name: httpd_can_network_connect
+    state: true
+    persistent: true
+  when: ansible_facts.selinux.status == "enabled"
+
+- name: Open HTTPS port 443/tcp in firewalld
+  ansible.posix.firewalld:
+    port: 443/tcp
+    permanent: true
+    immediate: true
+    state: enabled
+
+- name: Ensure Caddy config and systemd drop-in directories exist
+  ansible.builtin.file:
+    path: "{{ item.path }}"
+    state: directory
+    owner: root
+    group: "{{ item.group }}"
+    mode: "{{ item.mode }}"
+  loop:
+    - path: /etc/caddy/conf.d
+      group: caddy
+      mode: "0750"
+    - path: /etc/systemd/system/caddy.service.d
+      group: root
+      mode: "0755"
+
+- name: Deploy global Caddyfile
+  ansible.builtin.copy:
+    src: Caddyfile
+    dest: /etc/caddy/Caddyfile
+    owner: root
+    group: caddy
+    mode: "0640"
+  notify: Reload caddy
+
+- name: Deploy declarative per-service Caddy drop-ins
+  ansible.builtin.template:
+    src: vhost.caddy.j2
+    dest: "/etc/caddy/conf.d/{{ item.subdomain }}.caddy"
+    owner: root
+    group: caddy
+    mode: "0640"
+  loop: "{{ caddy_vhosts }}"
+  loop_control:
+    label: "{{ item.subdomain }} -> {{ item.upstream }}"
+  notify: Reload caddy
+
+- name: Deploy Caddy DuckDNS environment file (caddy.env)
+  ansible.builtin.template:
+    src: caddy.env.j2
+    dest: /etc/caddy/caddy.env
+    owner: root
+    group: caddy
+    mode: "0640"
+    force: "{{ force_env | bool }}"
+  no_log: true
+  notify: Restart caddy
+
+- name: Deploy Caddy systemd drop-in override
+  ansible.builtin.copy:
+    src: override.conf
+    dest: /etc/systemd/system/caddy.service.d/override.conf
+    owner: root
+    group: root
+    mode: "0644"
+  notify: Restart caddy
+
+- name: Deploy DuckDNS IP updater systemd service and timer
+  ansible.builtin.copy:
+    src: "{{ item }}"
+    dest: "/etc/systemd/system/{{ item }}"
+    owner: root
+    group: root
+    mode: "0644"
+  loop:
+    - duckdns-update.service
+    - duckdns-update.timer
+  notify: Reload systemd
+
+- name: Flush pending systemd reloads before starting Caddy and DuckDNS timer
+  ansible.builtin.meta: flush_handlers
+
+- name: Ensure Caddy and DuckDNS timer are enabled and active
+  ansible.builtin.systemd_service:
+    name: "{{ item }}"
+    enabled: true
+    state: started
+  loop:
+    - caddy.service
+    - duckdns-update.timer

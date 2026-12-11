@@ -1,0 +1,28 @@
+# Note: Encryption keys xpack encryption keys are automatically generated and appended here on first startup by kibana-encryption-keys entry point script
+
+server.name: kibana
+server.host: "0.0.0.0"
+
+# Elasticsearch Connection
+elasticsearch.hosts: [ "https://es01:9200" ]
+elasticsearch.username: "kibana_system"
+elasticsearch.ssl.certificateAuthorities: [ "/usr/share/kibana/config/certs/ca/ca.crt" ]
+
+# TODO: Right now the fleet-server expects ca.cert to be in this /usr/share/kibana/config/certs/ca/ca.crt location.
+# This is not ideal as I need to manually create this and copy it over, but it works for now. We should fix this in the future.
+# I think I should be able to update ssl.certificateAuthorities to point to a new location if wanted.
+# Preconfigured Fleet Output to guarantee connections use https://{{ elastic_host_ip }}:{{ elastic_es_port }} with the trusted CA
+xpack.fleet.outputs:
+  - id: fleet-default-output
+    name: default
+    type: elasticsearch
+    hosts: [ "https://{{ elastic_host_ip }}:{{ elastic_es_port }}" ]
+    is_default: true
+    is_default_monitoring: true
+    ssl.certificate_authorities: [ "/usr/share/kibana/config/certs/ca/ca.crt" ]
+
+xpack.fleet.fleetServerHosts:
+  - id: fleet-server-default
+    name: default
+    host_urls: [ "https://{{ elastic_host_ip }}:{{ elastic_fleet_port }}" ]
+    is_default: true

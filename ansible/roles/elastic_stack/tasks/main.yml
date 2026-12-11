@@ -1,0 +1,106 @@
+---
+- name: Verify Elastic Stack passwords are configured in Vault
+  ansible.builtin.assert:
+    that:
+      - vault_elastic_password is defined
+      - vault_elastic_password | string | trim | length >= 6
+      - vault_kibana_password is defined
+      - vault_kibana_password | string | trim | length >= 6
+    fail_msg: "vault_elastic_password and vault_kibana_password (min 6 chars) must be set in inventory/group_vars/all/vault.yml."
+
+- name: Ensure Elastic scripts and Fleet certs directories exist with SELinux container context
+  ansible.builtin.include_role:
+    name: podman_quadlet
+    tasks_from: selinux_dir.yml
+  vars:
+    dir_path: "{{ item }}"
+    dir_mode: "0755"
+  loop:
+    - "{{ quadlet_dir }}/elastic-scripts"
+    - "{{ quadlet_dir }}/fleet-certs"
+
+- name: Deploy Elastic helper scripts
+  ansible.builtin.copy:
+    src: "scripts/{{ item }}"
+    dest: "{{ quadlet_dir }}/elastic-scripts/{{ item }}"
+    owner: "{{ podman_user }}"
+    group: "{{ podman_group }}"
+    mode: "0755"
+    setype: container_file_t
+  loop:
+    - setup-certs
+    - setup-passwords
+    - kibana-entrypoint
+
+# Seed kibana.yml without overwriting auto-generated xpack encryption keys on live hosts
+- name: Seed kibana.yml configuration
+  ansible.builtin.template:
+    src: kibana.yml.j2
+    dest: "{{ quadlet_dir }}/kibana.yml"
+    owner: "{{ podman_user }}"
+    group: "{{ podman_group }}"
+    mode: "0664"
+    setype: container_file_t
+    force: false
+
+- name: Deploy Elastic Stack secrets (elastic.env)
+  ansible.builtin.template:
+    src: elastic.env.j2
+    dest: "{{ quadlet_dir }}/elastic.env"
+    owner: root
+    group: "{{ podman_group }}"
+    mode: "0640"
+    force: "{{ force_env | bool }}"
+  no_log: true
+  notify: Restart elastic_stack
+
+- name: Deploy Elastic network and volume Quadlets
+  ansible.builtin.copy:
+    src: "{{ item }}"
+    dest: "{{ quadlet_dir }}/{{ item }}"
+    owner: root
+    group: "{{ podman_group }}"
+    mode: "0640"
+  loop:
+    - elastic.network
+    - elastic-certs.volume
+    - elastic-esdata01.volume
+    - elastic-kibanadata.volume
+  notify: Restart elastic_stack
+
+- name: Deploy Elastic container Quadlets
+  ansible.builtin.template:
+    src: "{{ item }}.j2"
+    dest: "{{ quadlet_dir }}/{{ item }}"
+    owner: root
+    group: "{{ podman_group }}"
+    mode: "0640"
+  loop:
+    - elastic-setup-certs.container
+    - elastic-es01.container
+    - elastic-setup-passwords.container
+    - elastic-kibana.container
+  notify: Restart elastic_stack
+
+- name: Open Elasticsearch and Kibana ports in firewalld
+  ansible.posix.firewalld:
+    port: "{{ item }}/tcp"
+    permanent: true
+    immediate: true
+    state: enabled
+  loop:
+    - "{{ elastic_es_port }}"
+    - "{{ elastic_kibana_port }}"
+
+- name: Flush pending systemd reloads before starting Elastic Stack
+  ansible.builtin.meta: flush_handlers
+
+# Starting elastic-kibana.service transitively triggers:
+#   elastic-setup-certs -> elastic-es01 (Notify=healthy) -> elastic-setup-passwords -> elastic-kibana
+- name: Ensure Elastic Stack is started
+  ansible.builtin.systemd_service:
+    name: elastic-kibana.service
+    scope: user
+    state: started
+  become: false
+  environment: "{{ podman_user_bus_env }}"

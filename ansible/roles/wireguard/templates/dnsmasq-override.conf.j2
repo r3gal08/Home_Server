@@ -1,0 +1,9 @@
+#
+# Systemd drop-in for dnsmasq.service (/etc/systemd/system/dnsmasq.service.d/override.conf).
+#
+# Ensures dnsmasq starts after wg-quick@{{ wg_interface }} brings up the {{ wg_interface }} ({{ wg_server_ip }}) interface.
+#
+
+[Unit]
+After=wg-quick@{{ wg_interface }}.service
+Wants=wg-quick@{{ wg_interface }}.service

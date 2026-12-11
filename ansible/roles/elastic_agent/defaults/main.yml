@@ -1,0 +1,13 @@
+---
+quadlet_dir: "/etc/containers/systemd/users"
+elastic_agent_version: "9.5.5"
+elastic_agent_fleet_server: false
+elastic_agent_fleet_url: "https://{{ hostvars[groups['elastic_servers'][0]].ansible_host }}:8220"
+elastic_agent_es_url: "https://{{ hostvars[groups['elastic_servers'][0]].ansible_host }}:9200"
+elastic_agent_fleet_policy: "fleet-server-policy"
+elastic_agent_fleet_port: 8220
+elastic_agent_certs_dir: "{{ quadlet_dir }}/fleet-certs"
+elastic_agent_ca_cert: "{{ elastic_agent_certs_dir }}/ca.crt"
+elastic_agent_arch_map:
+  x86_64: "x86_64"
+  aarch64: "arm64"

@@ -1,18 +1,9 @@
 ---
 # Host-specific configuration for `homeserver` (Rocky Linux)
 
-# ---- Inbound WireGuard Server & Static Peer Inventory ----
-wg_interface: "wg0"
-wg_port: 51820
-wg_server_ip: "10.66.66.1"
-wg_subnet_cidr: "10.66.66.0/24"
-wg_dns_upstreams:
-  - "1.1.1.1"
-  - "8.8.8.8"
-
-# Statically assigned WireGuard client peers (10.66.66.2 .. 10.66.66.254)
+# ---- Statically Assigned WireGuard Client Peers (10.66.66.2 .. 10.66.66.254) ----
 wireguard_peers:
-  - name: "iphone"
+  - name: "phone"
     ip: "10.66.66.2"
   # - name: "laptop"
   #   ip: "10.66.66.3"
@@ -22,3 +13,6 @@ wireguard_peers:
 caddy_vhosts:
   - subdomain: "jf"
     upstream: "127.0.0.1:8096"
+
+# ---- Elastic Fleet Server ----
+elastic_agent_fleet_server: true

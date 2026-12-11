@@ -1,0 +1,107 @@
+---
+# Installs Fleet Server (when elastic_agent_fleet_server: true + vault_fleet_server_service_token set)
+# or standard Elastic Agent (when vault_elastic_agent_enrollment_token set).
+# Skips enrollment cleanly if Elastic Agent is already installed or tokens are blank.
+
+- name: Check if Elastic Agent is already installed
+  ansible.builtin.stat:
+    path: /opt/Elastic/Agent/elastic-agent
+  register: _elastic_agent_bin
+
+- name: Verify Fleet Server TLS certificates exist before Fleet Server installation
+  ansible.builtin.stat:
+    path: "{{ item }}"
+  register: _fleet_cert_stats
+  loop:
+    - "{{ elastic_agent_ca_cert }}"
+    - "{{ elastic_agent_certs_dir }}/fleet-server/fleet-server.crt"
+    - "{{ elastic_agent_certs_dir }}/fleet-server/fleet-server.key"
+  when:
+    - not _elastic_agent_bin.stat.exists
+    - elastic_agent_fleet_server | bool
+    - vault_fleet_server_service_token | default('') | length > 0
+
+- name: Assert Fleet Server certificates were exported by elastic-setup-certs
+  ansible.builtin.assert:
+    that:
+      - (_fleet_cert_stats.results | selectattr('stat.exists', 'equalto', false) | list | length) == 0
+    fail_msg: >-
+      Fleet Server certificates not found in {{ elastic_agent_certs_dir }}.
+      Ensure the elastic_stack role has run and elastic-setup-certs exported certificates to the host.
+  when:
+    - not _elastic_agent_bin.stat.exists
+    - elastic_agent_fleet_server | bool
+    - vault_fleet_server_service_token | default('') | length > 0
+
+- name: Download and extract Elastic Agent tarball
+  ansible.builtin.unarchive:
+    src: "https://artifacts.elastic.co/downloads/beats/elastic-agent/elastic-agent-{{ elastic_agent_version }}-linux-{{ elastic_agent_arch_map[ansible_facts.architecture] }}.tar.gz"
+    dest: /tmp
+    remote_src: true
+    creates: "/tmp/elastic-agent-{{ elastic_agent_version }}-linux-{{ elastic_agent_arch_map[ansible_facts.architecture] }}/elastic-agent"
+  when:
+    - not _elastic_agent_bin.stat.exists
+    - >-
+      (elastic_agent_fleet_server | bool and (vault_fleet_server_service_token | default('') | length > 0))
+      or (not (elastic_agent_fleet_server | bool) and (vault_elastic_agent_enrollment_token | default('') | length > 0))
+
+- name: Open Fleet Server port in firewalld
+  ansible.posix.firewalld:
+    port: "{{ elastic_agent_fleet_port }}/tcp"
+    permanent: true
+    immediate: true
+    state: enabled
+  when:
+    - elastic_agent_fleet_server | bool
+    - _elastic_agent_bin.stat.exists or (vault_fleet_server_service_token | default('') | length > 0)
+
+- name: Install and enroll Elastic Fleet Server
+  ansible.builtin.command:
+    argv:
+      - "/tmp/elastic-agent-{{ elastic_agent_version }}-linux-{{ elastic_agent_arch_map[ansible_facts.architecture] }}/elastic-agent"
+      - install
+      - --non-interactive
+      - "--url={{ elastic_agent_fleet_url }}"
+      - "--fleet-server-es={{ elastic_agent_es_url }}"
+      - "--fleet-server-service-token={{ vault_fleet_server_service_token }}"
+      - "--fleet-server-policy={{ elastic_agent_fleet_policy }}"
+      - "--certificate-authorities={{ elastic_agent_ca_cert }}"
+      - "--fleet-server-es-ca={{ elastic_agent_ca_cert }}"
+      - "--fleet-server-cert={{ elastic_agent_certs_dir }}/fleet-server/fleet-server.crt"
+      - "--fleet-server-cert-key={{ elastic_agent_certs_dir }}/fleet-server/fleet-server.key"
+      - "--fleet-server-port={{ elastic_agent_fleet_port }}"
+      - --install-servers
+    creates: /opt/Elastic/Agent/elastic-agent
+  register: _fleet_install
+  no_log: true
+  when:
+    - not _elastic_agent_bin.stat.exists
+    - elastic_agent_fleet_server | bool
+    - vault_fleet_server_service_token | default('') | length > 0
+
+- name: Install and enroll Elastic Agent
+  ansible.builtin.command:
+    argv:
+      - "/tmp/elastic-agent-{{ elastic_agent_version }}-linux-{{ elastic_agent_arch_map[ansible_facts.architecture] }}/elastic-agent"
+      - install
+      - --non-interactive
+      - "--url={{ elastic_agent_fleet_url }}"
+      - "--enrollment-token={{ vault_elastic_agent_enrollment_token }}"
+      - "--certificate-authorities={{ elastic_agent_ca_cert }}"
+    creates: /opt/Elastic/Agent/elastic-agent
+  register: _agent_install
+  no_log: true
+  when:
+    - not _elastic_agent_bin.stat.exists
+    - not (elastic_agent_fleet_server | bool)
+    - vault_elastic_agent_enrollment_token | default('') | length > 0
+
+- name: Ensure elastic-agent service is enabled and active when installed
+  ansible.builtin.systemd_service:
+    name: elastic-agent.service
+    enabled: true
+    state: started
+  when: >-
+    _elastic_agent_bin.stat.exists
+    or (_fleet_install.changed | default(false))
+    or (_agent_install.changed | default(false))

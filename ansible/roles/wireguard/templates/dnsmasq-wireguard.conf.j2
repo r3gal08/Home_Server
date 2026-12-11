@@ -1,0 +1,33 @@
+#
+# Split-horizon DNS for WireGuard peers (/etc/dnsmasq.d/wireguard.conf).
+#
+# Purpose:
+#   - Binds ONLY to {{ wg_interface }} ({{ wg_server_ip }}) — never exposed to the LAN or public internet.
+#   - Resolves {{ vault_duckdns_domain }}.duckdns.org and all subdomains (e.g. jf.{{ vault_duckdns_domain }}.duckdns.org)
+#     to {{ wg_server_ip }} (Caddy on this server) when queried over WireGuard.
+#   - Public DuckDNS continues pointing to your home WAN IP so the WireGuard tunnel
+#     itself can connect to {{ vault_duckdns_domain }}.duckdns.org:{{ wg_port }}.
+#
+
+# Listen only on the WireGuard interface; bind-dynamic handles {{ wg_interface }} coming up after boot
+interface={{ wg_interface }}
+listen-address={{ wg_server_ip }}
+except-interface=lo
+bind-dynamic
+
+# Do not read /etc/resolv.conf (prevents DNS loops and bypasses ISP DNS).
+# Because WireGuard peers set DNS = {{ wg_server_ip }}, all phone DNS lookups come here;
+# non-DuckDNS queries (google.com, youtube.com) are forwarded to Cloudflare & Google,
+# while AllowedIPs = {{ wg_subnet_cidr }} keeps their actual data traffic off the tunnel.
+# We effectively point my phone/wireguard device to a private DNS server that only resolves my DuckDNS domain to the local IP.
+no-resolv
+{% for dns in wg_dns_upstreams %}
+server={{ dns }}
+{% endfor %}
+
+# Split-horizon (split-view) DNS override:
+#   - Outside WG (public internet): {{ vault_duckdns_domain }}.duckdns.org -> home WAN IP (for :{{ wg_port }})
+#   - Inside WG (this dnsmasq):     {{ vault_duckdns_domain }}.duckdns.org -> {{ wg_server_ip }} (for Caddy :443 reverse proxy)
+# Syntax: address=/<domain-to-match>/<ip-to-return> (the slashes are dnsmasq field delimiters, not a CIDR mask).
+# dnsmasq's `address=` directive automatically suffix-matches the base domain AND all subdomains (jf., dt., rarr., etc.).
+address=/{{ vault_duckdns_domain }}.duckdns.org/{{ wg_server_ip }}

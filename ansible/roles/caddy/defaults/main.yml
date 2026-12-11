@@ -1,0 +1,8 @@
+---
+force_env: false
+caddy_upgrade_binary: false
+caddy_custom_bin: "/usr/local/bin/caddy"
+caddy_vhosts: []
+caddy_arch_map:
+  x86_64: "amd64"
+  aarch64: "arm64"

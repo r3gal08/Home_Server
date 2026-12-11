@@ -1,0 +1,14 @@
+#
+# Reverse proxy drop-in (/etc/caddy/conf.d/{{ item.subdomain }}.caddy).
+#
+# Reached over WireGuard / LAN at: https://{{ item.subdomain }}.<DUCKDNS_DOMAIN>.duckdns.org
+#
+
+{{ item.subdomain }}.{$DUCKDNS_DOMAIN}.duckdns.org {
+	# Issue & auto-renew a Let's Encrypt cert for this subdomain via DuckDNS DNS-01
+	import duckdns_tls
+	# Only allows local LAN and WireGuard while blocking any public IPs
+	import lan_wg_only
+
+	reverse_proxy {{ item.upstream }}
+}

@@ -1,0 +1,12 @@
+[Interface]
+Address = {{ wg_server_ip }}/24
+ListenPort = {{ wg_port }}
+PrivateKey = {{ _wg_server_priv.content | b64decode | trim }}
+{% for peer in _wg_peer_records | default([]) %}
+
+# Peer: {{ peer.name }}
+[Peer]
+PublicKey = {{ peer.pubkey }}
+PresharedKey = {{ peer.psk }}
+AllowedIPs = {{ peer.ip }}/32
+{% endfor %}

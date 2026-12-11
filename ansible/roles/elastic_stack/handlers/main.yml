@@ -1,0 +1,12 @@
+---
+- name: Restart elastic_stack
+  ansible.builtin.systemd_service:
+    name: "{{ item }}"
+    scope: user
+    daemon_reload: true
+    state: restarted
+  become: false
+  environment: "{{ podman_user_bus_env }}"
+  loop:
+    - elastic-es01.service
+    - elastic-kibana.service

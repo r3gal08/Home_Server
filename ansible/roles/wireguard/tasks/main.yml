@@ -1,0 +1,280 @@
+---
+- name: Verify DuckDNS domain is configured in Vault
+  ansible.builtin.assert:
+    that:
+      - vault_duckdns_domain is defined
+      - vault_duckdns_domain | string | trim | length > 0
+    fail_msg: "vault_duckdns_domain must be set in inventory/group_vars/all/vault.yml."
+
+# Rocky 8 (4.18 kernel) requires ELRepo's out-of-tree kmod-wireguard; Rocky 9+ includes WireGuard in-tree.
+- name: Ensure ELRepo repository is installed on Rocky 8
+  ansible.builtin.dnf:
+    name: elrepo-release
+    state: present
+  when: ansible_facts.distribution_major_version | int == 8
+
+- name: Install kmod-wireguard on Rocky 8
+  ansible.builtin.dnf:
+    name: kmod-wireguard
+    state: present
+  when: ansible_facts.distribution_major_version | int == 8
+
+- name: Install WireGuard tools, dnsmasq, and qrencode
+  ansible.builtin.dnf:
+    name:
+      - wireguard-tools
+      - dnsmasq
+      - qrencode
+    state: present
+
+- name: Load wireguard kernel module
+  community.general.modprobe:
+    name: wireguard
+    state: present
+
+- name: Ensure WireGuard directories exist
+  ansible.builtin.file:
+    path: "{{ item }}"
+    state: directory
+    owner: root
+    group: root
+    mode: "0700"
+  loop:
+    - /etc/wireguard
+    - /etc/wireguard/clients
+
+# Safety guard: prevent accidentally wiping live peers from wg0.conf that aren't in host_vars yet
+- name: Discover existing WireGuard client configs on host
+  ansible.builtin.find:
+    paths: /etc/wireguard/clients
+    patterns: "*.conf"
+  register: _wg_existing_client_files
+
+- name: Check for unlisted WireGuard peers on host
+  ansible.builtin.set_fact:
+    _wg_unlisted_peers: >-
+      {{
+        (_wg_existing_client_files.files | map(attribute='path') | map('basename') | map('regex_replace', '[.]conf$', '') | list)
+        | difference(wireguard_peers | map(attribute='name') | list)
+      }}
+
+- name: Protect unlisted existing WireGuard peers unless wireguard_prune_unlisted_peers is true
+  ansible.builtin.assert:
+    that:
+      - (_wg_unlisted_peers | length == 0) or (wireguard_prune_unlisted_peers | bool)
+    fail_msg: >-
+      Found existing WireGuard client config(s) on server not listed in wireguard_peers: {{ _wg_unlisted_peers }}.
+      Add them to wireguard_peers in host_vars/{{ inventory_hostname }}.yml to adopt them,
+      or pass `-e wireguard_prune_unlisted_peers=true` to revoke and remove them.
+
+- name: Remove revoked WireGuard client configs when pruning is enabled
+  ansible.builtin.file:
+    path: "/etc/wireguard/clients/{{ item }}.conf"
+    state: absent
+  loop: "{{ _wg_unlisted_peers }}"
+  when:
+    - wireguard_prune_unlisted_peers | bool
+    - _wg_unlisted_peers | length > 0
+
+# Generate on-host WireGuard server keypair if missing, and derive client public keys and PSKs from existing configs.
+# So that private keys and PSKs never leave the server or touch control-node temp files.
+- name: Generate WireGuard server keypair if missing
+  ansible.builtin.shell:
+    cmd: |
+      set -euo pipefail
+      umask 077
+      wg genkey > /etc/wireguard/server_private.key
+      wg pubkey < /etc/wireguard/server_private.key > /etc/wireguard/server_public.key
+      chmod 600 /etc/wireguard/server_private.key
+      chmod 644 /etc/wireguard/server_public.key
+    executable: /bin/bash
+    creates: /etc/wireguard/server_private.key
+
+- name: Check if WireGuard server private key exists on disk
+  ansible.builtin.stat:
+    path: /etc/wireguard/server_private.key
+  register: _wg_server_key_stat
+
+- name: Read WireGuard server private key
+  ansible.builtin.slurp:
+    src: /etc/wireguard/server_private.key
+  register: _wg_server_priv
+  no_log: true
+  when: _wg_server_key_stat.stat.exists
+
+# Generated on-host via shell (instead of a controller-rendered .j2 template) so client
+# private keys and PSKs never leave the server or touch control-node temp files.
+- name: Generate client config for any newly declared WireGuard peers
+  ansible.builtin.shell:
+    cmd: |
+      set -euo pipefail
+      umask 077
+      CLIENT_PRIV="$(wg genkey)"
+      CLIENT_PSK="$(wg genpsk)"
+      SERVER_PUB="$(cat /etc/wireguard/server_public.key)"
+      cat > "/etc/wireguard/clients/{{ item.name }}.conf" <<EOF
+      [Interface]
+      PrivateKey = ${CLIENT_PRIV}
+      Address = {{ item.ip }}/32
+      DNS = {{ wg_server_ip }}
+
+      [Peer]
+      PublicKey = ${SERVER_PUB}
+      PresharedKey = ${CLIENT_PSK}
+      Endpoint = {{ vault_duckdns_domain }}.duckdns.org:{{ wg_port }}
+      AllowedIPs = {{ wg_subnet_cidr }}
+      PersistentKeepalive = 25
+      EOF
+      chmod 600 "/etc/wireguard/clients/{{ item.name }}.conf"
+    executable: /bin/bash
+    creates: "/etc/wireguard/clients/{{ item.name }}.conf"
+  loop: "{{ wireguard_peers }}"
+  loop_control:
+    label: "{{ item.name }} ({{ item.ip }})"
+
+- name: Check which declared WireGuard client configs exist on disk
+  ansible.builtin.stat:
+    path: "/etc/wireguard/clients/{{ item.name }}.conf"
+  register: _wg_client_stats
+  loop: "{{ wireguard_peers }}"
+  loop_control:
+    label: "{{ item.name }}"
+
+- name: Derive peer public keys and PSKs from existing client configs
+  ansible.builtin.shell:
+    cmd: |
+      set -euo pipefail
+      PRIV="$(awk -F' = ' '/^PrivateKey = / {print $2}' "/etc/wireguard/clients/{{ item.item.name }}.conf")"
+      PSK="$(awk -F' = ' '/^PresharedKey = / {print $2}' "/etc/wireguard/clients/{{ item.item.name }}.conf")"
+      PUB="$(printf '%s' "${PRIV}" | wg pubkey)"
+      printf '%s|%s\n' "${PUB}" "${PSK}"
+    executable: /bin/bash
+  register: _wg_peer_keys
+  changed_when: false
+  check_mode: false
+  no_log: true
+  loop: "{{ _wg_client_stats.results }}"
+  loop_control:
+    label: "{{ item.item.name }}"
+  when: item.stat.exists
+
+- name: Initialize structured WireGuard peer list
+  ansible.builtin.set_fact:
+    _wg_peer_records: []
+
+- name: Build structured peer list for wg0.conf template
+  ansible.builtin.set_fact:
+    _wg_peer_records: >-
+      {{
+        _wg_peer_records | default([]) + [{
+          'name': item.item.item.name,
+          'ip': item.item.item.ip,
+          'pubkey': (item.stdout | trim).split('|')[0],
+          'psk': (item.stdout | trim).split('|')[1]
+        }]
+      }}
+  no_log: true
+  loop: "{{ _wg_peer_keys.results | default([]) }}"
+  loop_control:
+    label: "{{ item.item.item.name }}"
+  when: item.stdout is defined
+
+- name: Deploy /etc/wireguard/{{ wg_interface }}.conf
+  ansible.builtin.template:
+    src: wg0.conf.j2
+    dest: "/etc/wireguard/{{ wg_interface }}.conf"
+    owner: root
+    group: root
+    mode: "0600"
+  no_log: true
+  notify: Live-sync WireGuard peers
+  when:
+    - _wg_server_key_stat.stat.exists
+    - (_wg_client_stats.results | selectattr('stat.exists', 'equalto', false) | list | length) == 0
+
+# Split-horizon dnsmasq bound strictly to wg0
+- name: Ensure dnsmasq config and systemd drop-in directories exist
+  ansible.builtin.file:
+    path: "{{ item.path }}"
+    state: directory
+    owner: root
+    group: "{{ item.group }}"
+    mode: "0755"
+  loop:
+    - path: /etc/dnsmasq.d
+      group: dnsmasq
+    - path: /etc/systemd/system/dnsmasq.service.d
+      group: root
+
+- name: Ensure /etc/dnsmasq.conf loads /etc/dnsmasq.d/
+  ansible.builtin.lineinfile:
+    path: /etc/dnsmasq.conf
+    regexp: '^\s*conf-dir=/etc/dnsmasq\.d'
+    line: "conf-dir=/etc/dnsmasq.d,.rpmnew,.rpmsave,.rpmorig"
+  notify: Restart dnsmasq
+
+- name: Deploy split-horizon dnsmasq config for {{ wg_interface }}
+  ansible.builtin.template:
+    src: dnsmasq-wireguard.conf.j2
+    dest: /etc/dnsmasq.d/wireguard.conf
+    owner: root
+    group: root
+    mode: "0644"
+    validate: "/usr/sbin/dnsmasq --test --conf-file=%s"
+  notify: Restart dnsmasq
+
+- name: Deploy dnsmasq systemd ordering drop-in
+  ansible.builtin.template:
+    src: dnsmasq-override.conf.j2
+    dest: /etc/systemd/system/dnsmasq.service.d/override.conf
+    owner: root
+    group: root
+    mode: "0644"
+  notify: Restart dnsmasq
+
+# Firewalld: 51820/udp on default zone; dedicated 'wireguard' zone for wg0 (dns, https, ssh)
+- name: Open WireGuard UDP port in default firewalld zone
+  ansible.posix.firewalld:
+    port: "{{ wg_port }}/udp"
+    permanent: true
+    immediate: true
+    state: enabled
+
+- name: Ensure dedicated wireguard firewalld zone exists
+  ansible.posix.firewalld:
+    zone: wireguard
+    permanent: true
+    state: present
+  notify: Reload firewalld
+
+- name: Flush firewalld reload if wireguard zone was newly created
+  ansible.builtin.meta: flush_handlers
+
+- name: Bind {{ wg_interface }} interface to wireguard firewalld zone
+  ansible.posix.firewalld:
+    zone: wireguard
+    interface: "{{ wg_interface }}"
+    permanent: true
+    immediate: true
+    state: enabled
+
+- name: Allow DNS, HTTPS, and SSH inside wireguard firewalld zone
+  ansible.posix.firewalld:
+    zone: wireguard
+    service: "{{ item }}"
+    permanent: true
+    immediate: true
+    state: enabled
+  loop:
+    - dns
+    - https
+    - ssh
+
+- name: Ensure wg-quick@{{ wg_interface }} and dnsmasq services are enabled and started
+  ansible.builtin.systemd_service:
+    name: "{{ item }}"
+    enabled: true
+    state: started
+  loop:
+    - "wg-quick@{{ wg_interface }}.service"
+    - dnsmasq.service

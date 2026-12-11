@@ -1,0 +1,60 @@
+#
+# Oneshot init container — generates TLS certificates for the Elastic Stack.
+#
+#   1. Generate CA + node certs (this container)
+#   2. Wait for es01 and set kibana_system password (elastic-setup-passwords)
+#
+# We split it because es01 can't start without certs, but the password
+# setup can't run until es01 is healthy — a circular dependency if kept
+# in one container. Splitting breaks the cycle cleanly.
+#
+# Dependency chain:
+#   elastic-setup-certs (oneshot)
+#     → elastic-es01 (long-running, Notify=healthy)
+#       → elastic-setup-passwords (oneshot)
+#         → elastic-kibana (long-running)
+#
+
+[Unit]
+Description=Elasticsearch TLS Certificate Generator (oneshot)
+
+[Container]
+# Same image as the compose "setup" service (standard, not -wolfi)
+Image=docker.elastic.co/elasticsearch/elasticsearch:{{ elastic_version }}
+ContainerName=elastic-setup-certs
+
+# Secrets for the password validation check in the script
+EnvironmentFile={{ quadlet_dir }}/elastic.env
+
+# Certs volume — this is where generated certs are written
+Volume=elastic-certs.volume:/usr/share/elasticsearch/config/certs
+
+# Bind-mount the setup script (read-only; pre-labeled with container_file_t)
+Volume={{ quadlet_dir }}/elastic-scripts/setup-certs:/scripts/setup-certs:ro
+
+# Destination on the hypervisor (host) to export Fleet Server & CA certificates
+Volume={{ quadlet_dir }}/fleet-certs:/fleet-certs:Z
+
+# Network is needed so cert DNS names (es01, kibana) resolve correctly
+Network=elastic.network
+
+# Run as root (uid 0) — required for chown/chmod on the certs
+# In rootless Podman, this maps to your user on the host (no privilege escalation)
+# Take a moment to appreciate the security of rootless containerization.
+User=0
+
+# Override the container's default entrypoint to run our script
+Exec=/bin/bash /scripts/setup-certs
+
+[Service]
+# oneshot = systemd waits for the process to exit before marking it "active"
+Type=oneshot
+
+# Keep the service in "active" state after exit so dependents can start
+RemainAfterExit=yes
+
+# 5 minutes — cert generation + unzip is fast, but image pull could be slow
+TimeoutStartSec=300
+
+[Install]
+WantedBy=default.target

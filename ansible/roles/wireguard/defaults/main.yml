@@ -1,0 +1,10 @@
+---
+wg_interface: "wg0"
+wg_port: 51820
+wg_server_ip: "10.66.66.1"
+wg_subnet_cidr: "10.66.66.0/24"
+wg_dns_upstreams:
+  - "1.1.1.1"
+  - "8.8.8.8"
+wireguard_peers: []
+wireguard_prune_unlisted_peers: false

@@ -1,16 +1,11 @@
 ---
 # Media Automation & Streaming Playbook
-# Targets: media_nodes
+# Targets: media_nodes (media_common runs automatically once via role dependency)
 
 - name: Converge media storage, Mullvad VPN/qBittorrent, *arr stack, and Jellyfin
   hosts: media_nodes
   gather_facts: true
   roles:
-    - role: media_common
-      tags:
-        - media
-        - media_common
-
     - role: media_vpn
       tags:
         - media

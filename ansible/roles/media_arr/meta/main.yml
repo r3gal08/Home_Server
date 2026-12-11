@@ -1,3 +1,5 @@
 ---
 dependencies:
   - role: media_common
+    tags:
+      - media_common
