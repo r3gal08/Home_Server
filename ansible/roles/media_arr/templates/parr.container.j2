@@ -1,0 +1,48 @@
+#
+# Prowlarr - Indexer Manager container.
+#
+# Notes:
+#   - Purpose: Centrally manages torrent indexers and syncs them automatically
+#     to Radarr (http://rarr:{{ radarr_port }}) and Sonarr (http://sarr:{{ sonarr_port }}) over media.network.
+#   - No VPN Routing: Per Servarr best practices, indexer queries run directly over
+#     HTTPS (not through Mullvad) to avoid shared-VPN rate limits, CAPTCHAs, and
+#     tracker bans. Only actual torrent downloads in qbt go through Gluetun VPN.
+#   - WebUI: Access at http://<server-ip>:{{ prowlarr_port }}
+#
+
+[Unit]
+Description=Prowlarr Indexer Manager
+After=network-online.target
+Wants=network-online.target
+
+[Container]
+Image=lscr.io/linuxserver/prowlarr:latest
+ContainerName=parr
+
+# ---- Environment Variables ----
+# PUID/PGID=0 maps to the rootless host user ({{ podman_user }}) in Podman
+Environment=PUID=0
+Environment=PGID=0
+Environment=TZ={{ timezone }}
+
+# ---- Volumes ----
+# Config (database, indexers, sync settings) in a named volume for persistence
+Volume=parr-config.volume:/config
+
+# ---- Network ----
+# Shared bridge network for reaching rarr:{{ radarr_port }} & sarr:{{ sonarr_port }} by container name
+Network=media.network
+
+# ---- Ports ----
+PublishPort={{ prowlarr_port }}:9696
+
+# ---- Resource Limits ----
+PodmanArgs=--memory {{ prowlarr_memory }}
+
+[Service]
+Restart=on-failure
+RestartSec=10s
+TimeoutStartSec=300
+
+[Install]
+WantedBy=default.target

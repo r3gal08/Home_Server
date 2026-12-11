@@ -1,0 +1,85 @@
+#
+# Gluetun VPN container (Mullvad / WireGuard).
+#
+# Key architectural notes:
+#   - Purpose: This container establishes a WireGuard VPN tunnel through Mullvad.
+#     It acts as a network gateway — any container that sets Network=container:glt
+#     will have ALL its traffic routed through this tunnel. If the tunnel drops,
+#     traffic stops entirely (built-in kill switch).
+#   - Scope: Only torrent client traffic (qbt) is routed through this VPN.
+#     *arr containers (parr, rarr, sarr) intentionally stay off the VPN per
+#     Servarr best practices and only reach qbt's WebUI API over media.network (:{{ media_vpn_webui_port }}).
+#   - Kill Switch: Gluetun implements a kill switch via iptables rules inside
+#     the container's network namespace. If the VPN connection drops, all outbound
+#     traffic is blocked automatically — no configuration needed.
+#   - Ports: Because qBittorrent shares this container's network namespace,
+#     qBittorrent's WebUI port ({{ media_vpn_webui_port }}) must be published HERE, not on qBittorrent.
+#   - Device: /dev/net/tun is the Linux kernel's TUN device, required by WireGuard
+#     to create the virtual network interface for the encrypted tunnel.
+#   - Credentials: WIREGUARD_PRIVATE_KEY and WIREGUARD_ADDRESSES must be obtained
+#     from Mullvad's WireGuard config generator (https://mullvad.net/en/account/wireguard-config).
+#
+
+[Unit]
+Description=Gluetun VPN Client (Mullvad WireGuard)
+After=network-online.target
+Wants=network-online.target
+
+[Container]
+Image=docker.io/qmcgaw/gluetun:latest
+ContainerName=glt
+
+# ---- Capabilities & Devices ----
+# NET_ADMIN: Required to create/manage the WireGuard tunnel interface and iptables rules
+# /dev/net/tun: The kernel TUN device that WireGuard uses to create its virtual interface
+AddCapability=NET_ADMIN
+PodmanArgs=--device=/dev/net/tun:/dev/net/tun
+
+# ---- Environment Variables ----
+Environment=TZ={{ timezone }}
+
+# VPN provider and protocol
+Environment=VPN_SERVICE_PROVIDER=mullvad
+Environment=VPN_TYPE=wireguard
+
+# Mullvad WireGuard credentials (stored in glt.env so re-deploys never overwrite keys)
+EnvironmentFile={{ quadlet_dir }}/glt.env
+
+# Server selection — Mullvad servers
+Environment=SERVER_COUNTRIES={{ media_vpn_server_countries }}
+
+# Allow internal media.network containers (rarr, sarr, parr) to reach qBittorrent WebUI ({{ media_vpn_webui_port }})
+Environment=FIREWALL_INPUT_PORTS={{ media_vpn_webui_port }}
+
+# ---- Network ----
+# Shared bridge network so Radarr/Sonarr can reach qBittorrent at http://glt:{{ media_vpn_webui_port }}
+# ContainerName=glt automatically registers 'glt' in Podman's bridge DNS
+Network=media.network
+
+# ---- Ports ----
+# qBittorrent WebUI — published here because qBittorrent shares this network namespace
+PublishPort={{ media_vpn_webui_port }}:{{ media_vpn_webui_port }}
+
+# ---- Resource Limits ----
+PodmanArgs=--memory {{ gluetun_memory }}
+
+# ---- Health Check ----
+# Uses Gluetun's built-in healthcheck (queries its internal 127.0.0.1:9999 server
+# to verify the Mullvad WireGuard tunnel is up and passing traffic)
+HealthCmd=/gluetun-entrypoint healthcheck
+HealthInterval=30s
+HealthTimeout=10s
+HealthRetries=3
+HealthStartPeriod=15s
+
+# Signal systemd READY only after the VPN healthcheck passes, so qbt.service
+# (which has After=glt.service) waits until tun0 is actually up before starting
+Notify=healthy
+
+[Service]
+Restart=on-failure
+RestartSec=10s
+TimeoutStartSec=300
+
+[Install]
+WantedBy=default.target

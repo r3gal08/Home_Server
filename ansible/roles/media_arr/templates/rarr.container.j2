@@ -1,0 +1,51 @@
+#
+# Radarr - Movie Manager container.
+#
+# Notes:
+#   - Purpose: Autonomously searches (via Prowlarr), sends movie torrents to
+#     qBittorrent (http://glt:8080), hardlinks & renames completed downloads into
+#     /media/movies, and notifies Jellyfin to scan the library.
+#   - Hardlinks: Mounts {{ media_dir }}:/media:z (identical to qBittorrent) so
+#     imports from /media/downloads/movies -> /media/movies are instant hardlinks
+#     with zero duplicate disk usage while qBittorrent continues seeding.
+#   - WebUI: Access at http://<server-ip>:{{ radarr_port }}
+#
+
+[Unit]
+Description=Radarr Movie Manager
+After=network-online.target glt.service
+Wants=network-online.target glt.service
+
+[Container]
+Image=lscr.io/linuxserver/radarr:latest
+ContainerName=rarr
+
+# ---- Environment Variables ----
+# PUID/PGID=0 maps to the rootless host user ({{ podman_user }}) in Podman
+Environment=PUID=0
+Environment=PGID=0
+Environment=TZ={{ timezone }}
+
+# ---- Volumes ----
+# Config (database, quality profiles, metadata) in a named volume for persistence
+Volume=rarr-config.volume:/config
+
+# Unified media root — identical mount point to qBittorrent for atomic hardlinks
+Volume={{ media_dir }}:/media:z
+
+# ---- Network ----
+Network=media.network
+
+# ---- Ports ----
+PublishPort={{ radarr_port }}:7878
+
+# ---- Resource Limits ----
+PodmanArgs=--memory {{ radarr_memory }}
+
+[Service]
+Restart=on-failure
+RestartSec=10s
+TimeoutStartSec=300
+
+[Install]
+WantedBy=default.target

@@ -1,0 +1,98 @@
+---
+- name: Verify Mullvad WireGuard credentials are configured in Vault
+  ansible.builtin.assert:
+    that:
+      - vault_mullvad_wg_private_key is defined
+      - vault_mullvad_wg_private_key | string | trim | length > 0
+      - vault_mullvad_wg_addresses is defined
+      - vault_mullvad_wg_addresses | string | trim | length > 0
+    fail_msg: "vault_mullvad_wg_private_key and vault_mullvad_wg_addresses must be set in inventory/group_vars/all/vault.yml."
+
+# Rocky 8 (4.18 kernel) requires ELRepo's out-of-tree kmod-wireguard; Rocky 9+ includes WireGuard in-tree.
+- name: Ensure ELRepo repository is installed on Rocky 8
+  ansible.builtin.dnf:
+    name: elrepo-release
+    state: present
+  when: ansible_facts.distribution_major_version | int == 8
+
+- name: Install kmod-wireguard on Rocky 8
+  ansible.builtin.dnf:
+    name: kmod-wireguard
+    state: present
+  when: ansible_facts.distribution_major_version | int == 8
+
+- name: Install wireguard-tools
+  ansible.builtin.dnf:
+    name: wireguard-tools
+    state: present
+
+- name: Persist WireGuard and TUN kernel modules across reboots
+  ansible.builtin.copy:
+    dest: /etc/modules-load.d/gluetun.conf
+    owner: root
+    group: root
+    mode: "0644"
+    content: |
+      wireguard
+      tun
+
+- name: Load WireGuard and TUN kernel modules immediately
+  community.general.modprobe:
+    name: "{{ item }}"
+    state: present
+  loop:
+    - wireguard
+    - tun
+
+- name: Open qBittorrent WebUI port in firewalld
+  ansible.posix.firewalld:
+    port: "{{ media_vpn_webui_port }}/tcp"
+    permanent: true
+    immediate: true
+    state: enabled
+
+- name: Deploy Gluetun Mullvad credentials (glt.env)
+  ansible.builtin.template:
+    src: glt.env.j2
+    dest: "{{ quadlet_dir }}/glt.env"
+    owner: root
+    group: "{{ podman_group }}"
+    mode: "0640"
+    force: "{{ force_env | bool }}"
+  no_log: true
+  notify: Restart media_vpn
+
+- name: Deploy qBittorrent volume Quadlet
+  ansible.builtin.copy:
+    src: qbt-data.volume
+    dest: "{{ quadlet_dir }}/qbt-data.volume"
+    owner: root
+    group: "{{ podman_group }}"
+    mode: "0640"
+  notify: Restart media_vpn
+
+- name: Deploy Gluetun and qBittorrent container Quadlets
+  ansible.builtin.template:
+    src: "{{ item }}.j2"
+    dest: "{{ quadlet_dir }}/{{ item }}"
+    owner: root
+    group: "{{ podman_group }}"
+    mode: "0640"
+  loop:
+    - glt.container
+    - qbt.container
+  notify: Restart media_vpn
+
+- name: Flush pending systemd reloads before ensuring services are running
+  ansible.builtin.meta: flush_handlers
+
+- name: Ensure Gluetun and qBittorrent services are started
+  ansible.builtin.systemd_service:
+    name: "{{ item }}"
+    scope: user
+    state: started
+  become: false
+  environment: "{{ podman_user_bus_env }}"
+  loop:
+    - glt.service
+    - qbt.service

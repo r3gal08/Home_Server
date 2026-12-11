@@ -1,0 +1,5 @@
+---
+media_vpn_webui_port: 8080
+media_vpn_server_countries: "Sweden"
+gluetun_memory: "1g"
+qbittorrent_memory: "2g"

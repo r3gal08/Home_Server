@@ -1,0 +1,9 @@
+---
+prowlarr_port: 9696
+prowlarr_memory: "512m"
+
+radarr_port: 7878
+radarr_memory: "1g"
+
+sonarr_port: 8989
+sonarr_memory: "1g"

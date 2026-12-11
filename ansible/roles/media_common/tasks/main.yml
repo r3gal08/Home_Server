@@ -1,0 +1,29 @@
+---
+- name: Ensure unified media root exists with persistent SELinux container context
+  ansible.builtin.include_role:
+    name: podman_quadlet
+    tasks_from: selinux_dir.yml
+  vars:
+    dir_path: "{{ media_dir }}"
+
+- name: Ensure unified media subdirectories exist for atomic hardlinks
+  ansible.builtin.file:
+    path: "{{ media_dir }}/{{ item }}"
+    state: directory
+    owner: "{{ podman_user }}"
+    group: "{{ podman_group }}"
+    mode: "0750"
+    setype: container_file_t
+  loop: "{{ media_subdirs }}"
+
+- name: Deploy shared media.network Quadlet
+  ansible.builtin.copy:
+    src: media.network
+    dest: "{{ quadlet_dir }}/media.network"
+    owner: root
+    group: "{{ podman_group }}"
+    mode: "0640"
+  notify: Reload user systemd
+
+- name: Flush pending systemd reload so media.network is available immediately
+  ansible.builtin.meta: flush_handlers

@@ -1,0 +1,7 @@
+---
+media_subdirs:
+  - downloads
+  - downloads/movies
+  - downloads/tv
+  - movies
+  - tv
