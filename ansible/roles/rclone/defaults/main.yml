@@ -1,0 +1,9 @@
+---
+podman_user: "admin"
+podman_group: "admin"
+force_env: false
+rclone_upgrade: false
+rclone_config_dir: "/home/{{ podman_user }}/.config/rclone"
+rclone_arch_map:
+  x86_64: "amd64"
+  aarch64: "arm64"

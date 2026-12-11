@@ -1,0 +1,9 @@
+---
+- name: Restart minecraft
+  ansible.builtin.systemd_service:
+    name: mc.service
+    scope: user
+    daemon_reload: true
+    state: restarted
+  become: false
+  environment: "{{ podman_user_bus_env }}"

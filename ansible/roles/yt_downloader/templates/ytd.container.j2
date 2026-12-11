@@ -1,0 +1,34 @@
+#
+# YouTube Downloader (yt-dlp) On-Demand & Scheduled Service
+#
+# Listens for a UDP trigger packet on port {{ yt_downloader_port }} and runs a scheduled daily download at 12:00 AM.
+#
+
+[Unit]
+Description=YouTube Downloader On-Demand & Scheduled Service
+After=network-online.target
+Wants=network-online.target
+
+[Container]
+Image={{ yt_downloader_image_name }}:{{ yt_downloader_image_tag }}
+ContainerName=ytd
+
+# Match server timezone so 12:00 AM is your local midnight, not UTC
+Environment=TZ={{ timezone }}
+
+# Retain host UID/GID so downloaded files are owned by the {{ podman_user }} user on the host
+UserNS=keep-id
+
+# ---- Volumes ----
+Volume={{ yt_downloader_downloads_dir }}:/downloads:z
+Volume={{ yt_downloader_dir }}/config:/config:ro,Z
+
+# ---- UDP Port ----
+PublishPort={{ yt_downloader_port }}:9998/udp
+
+[Service]
+Restart=always
+RestartSec=5s
+
+[Install]
+WantedBy=default.target

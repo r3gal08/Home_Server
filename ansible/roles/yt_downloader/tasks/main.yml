@@ -1,0 +1,75 @@
+---
+- name: Ensure yt-downloader host directories exist with SELinux container context
+  ansible.builtin.include_role:
+    name: podman_quadlet
+    tasks_from: selinux_dir.yml
+  vars:
+    dir_path: "{{ item }}"
+  loop:
+    - "{{ yt_downloader_downloads_dir }}"
+    - "{{ yt_downloader_dir }}/config"
+
+- name: Deploy yt-dlp configuration
+  ansible.builtin.copy:
+    src: config/yt-dlp.conf
+    dest: "{{ yt_downloader_dir }}/config/yt-dlp.conf"
+    owner: "{{ podman_user }}"
+    group: "{{ podman_group }}"
+    mode: "0644"
+
+- name: Seed playlists.txt without overwriting live playlist additions
+  ansible.builtin.copy:
+    src: config/playlists.txt
+    dest: "{{ yt_downloader_dir }}/config/playlists.txt"
+    owner: "{{ podman_user }}"
+    group: "{{ podman_group }}"
+    mode: "0644"
+    force: false
+
+- name: Sync yt-downloader image build context
+  ansible.builtin.copy:
+    src: build/
+    dest: "{{ yt_downloader_dir }}/build/"
+    owner: "{{ podman_user }}"
+    group: "{{ podman_group }}"
+    directory_mode: "0755"
+    mode: "0644"
+  register: _yt_build_ctx
+
+- name: Build {{ yt_downloader_image_name }}:{{ yt_downloader_image_tag }} in rootless storage
+  containers.podman.podman_image:
+    name: "{{ yt_downloader_image_name }}"
+    tag: "{{ yt_downloader_image_tag }}"
+    path: "{{ yt_downloader_dir }}/build"
+    state: build
+    force: "{{ (yt_downloader_force_rebuild | bool) or _yt_build_ctx.changed }}"
+  become: false
+  environment: "{{ podman_user_bus_env }}"
+  notify: Restart yt_downloader
+
+- name: Open yt-downloader UDP trigger port in firewalld
+  ansible.posix.firewalld:
+    port: "{{ yt_downloader_port }}/udp"
+    permanent: true
+    immediate: true
+    state: enabled
+
+- name: Deploy yt-downloader container Quadlet
+  ansible.builtin.template:
+    src: ytd.container.j2
+    dest: "{{ quadlet_dir }}/ytd.container"
+    owner: root
+    group: "{{ podman_group }}"
+    mode: "0640"
+  notify: Restart yt_downloader
+
+- name: Flush pending systemd reloads before ensuring service is running
+  ansible.builtin.meta: flush_handlers
+
+- name: Ensure yt-downloader service is started
+  ansible.builtin.systemd_service:
+    name: ytd.service
+    scope: user
+    state: started
+  become: false
+  environment: "{{ podman_user_bus_env }}"

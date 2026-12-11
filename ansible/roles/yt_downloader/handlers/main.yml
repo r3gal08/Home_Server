@@ -1,0 +1,9 @@
+---
+- name: Restart yt_downloader
+  ansible.builtin.systemd_service:
+    name: ytd.service
+    scope: user
+    daemon_reload: true
+    state: restarted
+  become: false
+  environment: "{{ podman_user_bus_env }}"

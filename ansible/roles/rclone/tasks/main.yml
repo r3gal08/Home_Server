@@ -1,0 +1,36 @@
+---
+# Note: rclone was retired from EPEL 8, so new installs pull the official upstream RPM.
+# Existing /usr/bin/rclone binaries (e.g. from rclone.org/install.sh) are preserved unless `-e rclone_upgrade=true`.
+
+- name: Check if rclone binary is already installed
+  ansible.builtin.stat:
+    path: /usr/bin/rclone
+  register: _rclone_bin
+
+- name: Install official upstream rclone RPM
+  ansible.builtin.dnf:
+    name: "https://downloads.rclone.org/rclone-current-linux-{{ rclone_arch_map[ansible_facts.architecture] }}.rpm"
+    disable_gpg_check: true
+    state: latest
+  when: (not _rclone_bin.stat.exists) or (rclone_upgrade | bool)
+
+- name: Ensure rclone config directory exists
+  ansible.builtin.file:
+    path: "{{ rclone_config_dir }}"
+    state: directory
+    owner: "{{ podman_user }}"
+    group: "{{ podman_group }}"
+    mode: "0700"
+
+# rclone rewrites rclone.conf in-place whenever it refreshes Google Drive OAuth tokens,
+# so force defaults to false (`force_env`) to never overwrite live refreshed tokens.
+- name: Deploy rclone.conf from Vault when provided
+  ansible.builtin.copy:
+    content: "{{ vault_rclone_conf }}\n"
+    dest: "{{ rclone_config_dir }}/rclone.conf"
+    owner: "{{ podman_user }}"
+    group: "{{ podman_group }}"
+    mode: "0600"
+    force: "{{ force_env | bool }}"
+  no_log: true
+  when: vault_rclone_conf | default('') | length > 0

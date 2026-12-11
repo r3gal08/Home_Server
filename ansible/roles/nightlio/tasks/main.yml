@@ -1,0 +1,65 @@
+---
+- name: Verify Nightlio secrets are configured in Vault
+  ansible.builtin.assert:
+    that:
+      - vault_ngo_secret_key is defined
+      - vault_ngo_secret_key | string | trim | length > 0
+      - vault_ngo_jwt_secret is defined
+      - vault_ngo_jwt_secret | string | trim | length > 0
+    fail_msg: "vault_ngo_secret_key and vault_ngo_jwt_secret must be set in inventory/group_vars/all/vault.yml."
+
+- name: Open Nightlio port in firewalld
+  ansible.posix.firewalld:
+    port: "{{ nightlio_port }}/tcp"
+    permanent: true
+    immediate: true
+    state: enabled
+
+- name: Deploy Nightlio ngo.env
+  ansible.builtin.template:
+    src: ngo.env.j2
+    dest: "{{ quadlet_dir }}/ngo.env"
+    owner: root
+    group: "{{ podman_group }}"
+    mode: "0640"
+    force: "{{ force_env | bool }}"
+  no_log: true
+  notify: Restart nightlio
+
+- name: Deploy static Nightlio network and volume Quadlets
+  ansible.builtin.copy:
+    src: "{{ item }}"
+    dest: "{{ quadlet_dir }}/{{ item }}"
+    owner: root
+    group: "{{ podman_group }}"
+    mode: "0640"
+  loop:
+    - ngo.network
+    - ngo-data.volume
+  notify: Restart nightlio
+
+- name: Deploy Nightlio container Quadlets
+  ansible.builtin.template:
+    src: "{{ item }}.j2"
+    dest: "{{ quadlet_dir }}/{{ item }}"
+    owner: root
+    group: "{{ podman_group }}"
+    mode: "0640"
+  loop:
+    - ngo-api.container
+    - ngo-web.container
+  notify: Restart nightlio
+
+- name: Flush pending systemd reloads before ensuring services are running
+  ansible.builtin.meta: flush_handlers
+
+- name: Ensure Nightlio services are started
+  ansible.builtin.systemd_service:
+    name: "{{ item }}"
+    scope: user
+    state: started
+  become: false
+  environment: "{{ podman_user_bus_env }}"
+  loop:
+    - ngo-api.service
+    - ngo-web.service

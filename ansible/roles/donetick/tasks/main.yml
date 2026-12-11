@@ -1,0 +1,57 @@
+---
+- name: Verify vault_dt_jwt_secret is configured in Vault
+  ansible.builtin.assert:
+    that:
+      - vault_dt_jwt_secret is defined
+      - vault_dt_jwt_secret | string | trim | length > 0
+    fail_msg: "vault_dt_jwt_secret must be set in inventory/group_vars/all/vault.yml."
+
+- name: Open Donetick port in firewalld
+  ansible.posix.firewalld:
+    port: "{{ donetick_port }}/tcp"
+    permanent: true
+    immediate: true
+    state: enabled
+
+- name: Deploy Donetick dt.env
+  ansible.builtin.template:
+    src: dt.env.j2
+    dest: "{{ quadlet_dir }}/dt.env"
+    owner: root
+    group: "{{ podman_group }}"
+    mode: "0640"
+    force: "{{ force_env | bool }}"
+  no_log: true
+  notify: Restart donetick
+
+- name: Deploy Donetick volume Quadlets
+  ansible.builtin.copy:
+    src: "{{ item }}"
+    dest: "{{ quadlet_dir }}/{{ item }}"
+    owner: root
+    group: "{{ podman_group }}"
+    mode: "0640"
+  loop:
+    - dt-config.volume
+    - dt-data.volume
+  notify: Restart donetick
+
+- name: Deploy Donetick container Quadlet
+  ansible.builtin.template:
+    src: dt.container.j2
+    dest: "{{ quadlet_dir }}/dt.container"
+    owner: root
+    group: "{{ podman_group }}"
+    mode: "0640"
+  notify: Restart donetick
+
+- name: Flush pending systemd reloads before ensuring service is running
+  ansible.builtin.meta: flush_handlers
+
+- name: Ensure Donetick service is started
+  ansible.builtin.systemd_service:
+    name: dt.service
+    scope: user
+    state: started
+  become: false
+  environment: "{{ podman_user_bus_env }}"

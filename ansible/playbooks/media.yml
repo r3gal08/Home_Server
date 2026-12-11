@@ -1,17 +1,20 @@
 ---
-# Media Automation & Streaming Playbook (Phases 2 & 3)
+# Media Automation & Streaming Playbook
 # Targets: media_nodes
 
 - name: Converge media storage, Mullvad VPN/qBittorrent, *arr stack, and Jellyfin
   hosts: media_nodes
   gather_facts: true
-  roles: []
-    # Phase 2 & 3 roles (uncommented as each role is added):
+  roles:
+    # Phase 3 roles (uncommented in Phase 3):
     # - role: media_common
     #   tags: [media, media_common]
     # - role: media_vpn
     #   tags: [media, media_vpn]
     # - role: media_arr
     #   tags: [media, media_arr]
-    # - role: jellyfin
-    #   tags: [media, jellyfin]
+
+    - role: jellyfin
+      tags:
+        - media
+        - jellyfin

@@ -61,6 +61,10 @@ EDITOR=vim ansible-vault edit inventory/group_vars/all/vault.yml
 cd ansible
 export ANSIBLE_CONFIG="$PWD/ansible.cfg"
 
+# Inspect inventory group/host layout and validate playbook syntax (local only):
+ansible-inventory --graph
+ansible-playbook site.yml --syntax-check
+
 # Dry-run (check mode + diff) Phase 1 base setup:
 ansible-playbook playbooks/base.yml -K --check --diff
 

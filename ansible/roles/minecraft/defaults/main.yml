@@ -1,0 +1,6 @@
+---
+minecraft_port: 25565
+minecraft_heap_memory: "8G"
+minecraft_container_memory: "10g"
+minecraft_downloads_dir: "/home/{{ podman_user }}/minecraft-downloads"
+minecraft_configs_dir: "{{ quadlet_dir }}/mc-configs"

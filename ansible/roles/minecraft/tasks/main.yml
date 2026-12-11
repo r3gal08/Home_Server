@@ -1,0 +1,58 @@
+---
+- name: Ensure Minecraft host directories exist with SELinux container context
+  ansible.builtin.include_role:
+    name: podman_quadlet
+    tasks_from: selinux_dir.yml
+  vars:
+    dir_path: "{{ item.path }}"
+    dir_mode: "{{ item.mode }}"
+  loop:
+    - path: "{{ minecraft_downloads_dir }}"
+      mode: "0750"
+    - path: "{{ minecraft_configs_dir }}"
+      mode: "0770"
+
+- name: Seed Minecraft server.properties without overwriting live edits
+  ansible.builtin.copy:
+    src: server.properties
+    dest: "{{ minecraft_configs_dir }}/server.properties"
+    owner: "{{ podman_user }}"
+    group: "{{ podman_group }}"
+    mode: "0660"
+    force: false
+
+- name: Open Minecraft port in firewalld
+  ansible.posix.firewalld:
+    port: "{{ minecraft_port }}/tcp"
+    permanent: true
+    immediate: true
+    state: enabled
+
+- name: Deploy Minecraft volume Quadlet
+  ansible.builtin.copy:
+    src: mc-data.volume
+    dest: "{{ quadlet_dir }}/mc-data.volume"
+    owner: root
+    group: "{{ podman_group }}"
+    mode: "0640"
+  notify: Restart minecraft
+
+- name: Deploy Minecraft container Quadlet
+  ansible.builtin.template:
+    src: mc.container.j2
+    dest: "{{ quadlet_dir }}/mc.container"
+    owner: root
+    group: "{{ podman_group }}"
+    mode: "0640"
+  notify: Restart minecraft
+
+- name: Flush pending systemd reloads before ensuring service is running
+  ansible.builtin.meta: flush_handlers
+
+- name: Ensure Minecraft service is started
+  ansible.builtin.systemd_service:
+    name: mc.service
+    scope: user
+    state: started
+  become: false
+  environment: "{{ podman_user_bus_env }}"

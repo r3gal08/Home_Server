@@ -28,7 +28,12 @@ vault_kibana_password: "replace-with-strong-kibana-system-password"
 vault_fleet_server_service_token: ""
 vault_elastic_agent_enrollment_token: ""
 
-# ---- Application Secrets (optional overrides; auto-generated if left blank) ----
-vault_dt_jwt_secret: ""
-vault_ngo_secret_key: ""
-vault_ngo_jwt_secret: ""
+# ---- Donetick (/etc/containers/systemd/users/dt.env) ----
+vault_dt_jwt_secret: "replace-with-random-hex-secret"
+
+# ---- Nightlio (/etc/containers/systemd/users/ngo.env) ----
+vault_ngo_secret_key: "replace-with-random-hex-secret"
+vault_ngo_jwt_secret: "replace-with-random-hex-secret"
+
+# ---- Rclone Config (optional multi-line rclone.conf contents for disaster recovery) ----
+vault_rclone_conf: ""

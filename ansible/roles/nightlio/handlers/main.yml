@@ -1,0 +1,19 @@
+---
+- name: Reload and restart nightlio-api
+  ansible.builtin.systemd_service:
+    name: ngo-api.service
+    scope: user
+    daemon_reload: true
+    state: restarted
+  become: false
+  environment: "{{ podman_user_bus_env }}"
+  listen: Restart nightlio
+
+- name: Restart nightlio-web
+  ansible.builtin.systemd_service:
+    name: ngo-web.service
+    scope: user
+    state: restarted
+  become: false
+  environment: "{{ podman_user_bus_env }}"
+  listen: Restart nightlio

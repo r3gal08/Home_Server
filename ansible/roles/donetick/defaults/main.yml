@@ -1,0 +1,4 @@
+---
+donetick_port: 2021
+donetick_memory: "2g"
+donetick_timezone: "Etc/UTC"

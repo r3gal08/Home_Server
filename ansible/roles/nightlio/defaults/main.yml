@@ -1,0 +1,4 @@
+---
+nightlio_port: 5050
+nightlio_api_memory: "1g"
+nightlio_web_memory: "512m"

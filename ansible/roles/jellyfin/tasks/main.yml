@@ -1,0 +1,47 @@
+---
+- name: Ensure shared media directory exists with SELinux container context
+  ansible.builtin.include_role:
+    name: podman_quadlet
+    tasks_from: selinux_dir.yml
+  vars:
+    dir_path: "{{ media_dir }}"
+
+- name: Open Jellyfin ports in firewalld
+  ansible.posix.firewalld:
+    port: "{{ item }}"
+    permanent: true
+    immediate: true
+    state: enabled
+  loop: "{{ jellyfin_ports }}"
+
+- name: Deploy Jellyfin volume Quadlets
+  ansible.builtin.copy:
+    src: "{{ item }}"
+    dest: "{{ quadlet_dir }}/{{ item }}"
+    owner: root
+    group: "{{ podman_group }}"
+    mode: "0640"
+  loop:
+    - jellyfin-config.volume
+    - jellyfin-cache.volume
+  notify: Restart jellyfin
+
+- name: Deploy Jellyfin container Quadlet
+  ansible.builtin.template:
+    src: jellyfin.container.j2
+    dest: "{{ quadlet_dir }}/jellyfin.container"
+    owner: root
+    group: "{{ podman_group }}"
+    mode: "0640"
+  notify: Restart jellyfin
+
+- name: Flush pending systemd reloads before ensuring service is running
+  ansible.builtin.meta: flush_handlers
+
+- name: Ensure Jellyfin service is started
+  ansible.builtin.systemd_service:
+    name: jellyfin.service
+    scope: user
+    state: started
+  become: false
+  environment: "{{ podman_user_bus_env }}"

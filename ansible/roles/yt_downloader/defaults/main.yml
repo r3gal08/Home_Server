@@ -1,0 +1,7 @@
+---
+yt_downloader_port: 9998
+yt_downloader_dir: "/home/{{ podman_user }}/yt-downloader"
+yt_downloader_downloads_dir: "{{ media_dir }}/Youtube"
+yt_downloader_image_name: "localhost/ytj"
+yt_downloader_image_tag: "latest"
+yt_downloader_force_rebuild: false

@@ -1,0 +1,30 @@
+#
+# Nightlio Web Frontend container.
+# Connected to ngo.network (proxies /api -> http://api:5000).
+#
+
+[Unit]
+Description=Nightlio Web Frontend
+After=ngo-api.service
+Requires=ngo-api.service
+
+[Container]
+Image=ghcr.io/shirsakm/nightlio-frontend:latest
+ContainerName=ngo-web
+
+# ---- Network ----
+Network=ngo.network
+
+# ---- Port Mapping ----
+PublishPort={{ nightlio_port }}:80
+
+# ---- Resource Limits ----
+PodmanArgs=--memory {{ nightlio_web_memory }}
+
+[Service]
+Restart=always
+RestartSec=10s
+TimeoutStartSec=300
+
+[Install]
+WantedBy=default.target
