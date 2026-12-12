@@ -1,82 +1,126 @@
 # Home_Server Ansible Deployment Guide
 
-Idempotent Ansible automation for deploying bare-metal networking and rootless Podman Quadlet stacks onto Rocky Linux.
+Idempotent Ansible automation for deploying bare-metal edge networking (`wireguard`, `dnsmasq`, `caddy`) and rootless Podman Quadlet stacks onto Rocky Linux.
 
 ---
 
-## 1. Control Node Setup (WSL2 or Linux Host)
+## 1. Control Node Setup (Rocky Linux 8 WSL2 or Linux Host)
 
-Install `ansible-core` and required Galaxy collections on your WSL2 / Linux control node:
+Because Rocky Linux 8 managed nodes use system Python 3.6 for `dnf` and SELinux bindings, use a Rocky 8 WSL2 distro (or any control node running `ansible-core` 2.16) and install the pinned collections in `requirements.yml`:
 
 ```bash
-# Ubuntu/Debian WSL2 example:
-sudo apt update && sudo apt install -y ansible sshpass
-
-# Or Fedora/Rocky control node:
-# sudo dnf install -y ansible-core sshpass
+# Inside Rocky 8 WSL2 control node:
+sudo dnf install -y epel-release
+sudo dnf install -y ansible-core openssh-clients sshpass git vim
 
 cd ansible
 ansible-galaxy collection install -r requirements.yml
 ```
 
-> **WSL2 `/mnt/c` Note:** Windows-mounted folders under `/mnt/c/...` default to `0777` permissions in WSL2, which causes Ansible to ignore `ansible.cfg` in the current directory for security. Either prefix commands with `ANSIBLE_CONFIG=./ansible.cfg` (or export `export ANSIBLE_CONFIG="$PWD/ansible.cfg"`), or enable `[automount] options = "metadata,umask=22,fmask=11"` in `/etc/wsl.conf`.
+> **WSL2 `/mnt/c` Permissions Note:** Enable `[automount] options = "metadata,umask=22,fmask=11"` in `/etc/wsl.conf` so `/mnt/c/...` isn't mounted world-writable (`0777`), or export `export ANSIBLE_CONFIG="$PWD/ansible.cfg"` in your shell so Ansible loads `ansible.cfg`.
 
 ---
 
 ## 2. One-Time SSH Key Bootstrap
 
-Generate the default Ed25519 keypair (`~/.ssh/id_ed25519`) on your control node if missing and install it into `admin`'s `authorized_keys` on `192.168.2.56`:
+Generates `~/.ssh/id_ed25519` on your control node (if missing) and authorizes it for `admin` on `homeserver`:
 
 ```bash
 cd ansible
-ANSIBLE_CONFIG=./ansible.cfg ANSIBLE_HOST_KEY_CHECKING=False \
-  ansible-playbook playbooks/bootstrap_ssh.yml -k
+ANSIBLE_HOST_KEY_CHECKING=False ansible-playbook playbooks/bootstrap_ssh.yml -k
 ```
 
-- `-k` prompts once for `admin`'s SSH login password (`sshpass` package required for `-k`). No `-K` (`root`) is needed for key bootstrap.
-- After this finishes, all future runs authenticate via `~/.ssh/id_ed25519` automatically without `-k`.
+- `-k` prompts once for `admin`'s SSH password (`sshpass` required). No `-K` is needed.
+- Subsequent runs authenticate automatically via `~/.ssh/id_ed25519`.
 
 ---
 
-## 3. Initialize Your Encrypted Vault
+## 3. Encrypted Ansible Vault Setup
 
-Create `inventory/group_vars/all/vault.yml` from the example template and encrypt it immediately with AES-256:
+Create `inventory/group_vars/all/vault.yml` (gitignored) and encrypt it **before** entering real secrets so plaintext never touches OneDrive:
 
 ```bash
 cd ansible
 cp inventory/group_vars/all/vault.yml.example inventory/group_vars/all/vault.yml
 ansible-vault encrypt inventory/group_vars/all/vault.yml
 
-# Edit secrets anytime in vim (decrypted only in a temporary buffer, re-encrypted on :wq):
+# Edit secrets anytime in vim (decrypted only in a temp buffer, re-encrypted on :wq):
 EDITOR=vim ansible-vault edit inventory/group_vars/all/vault.yml
 ```
 
-> **Safety Net:** The `common` role automatically checks `vault.yml` before every run and aborts immediately if it ever detects an unencrypted `vault.yml` on disk.
+> **Safety Net:** The `common` role checks `vault.yml` on disk before running and aborts immediately if it ever detects an unencrypted `vault.yml`.
 
 ---
 
-## 4. Running Playbooks
+## 4. Playbooks & Role Tags Reference
+
+Privilege escalation uses `su` (`become_method = su` in `ansible.cfg`), so `-K` prompts for the **`root` password** (keeping `admin` completely unprivileged with zero `sudoers` rules).
+
+| Playbook | Target Group(s) | Roles & `--tags` |
+| :--- | :--- | :--- |
+| `site.yml` | All groups | Full infrastructure convergence in dependency order |
+| `playbooks/bootstrap_ssh.yml` | `all` | `ssh_bootstrap` |
+| `playbooks/base.yml` | `all` | `common`, `podman_quadlet` (`base`) |
+| `playbooks/edge.yml` | `edge_nodes` | `wireguard`, `caddy` (`edge`) |
+| `playbooks/media.yml` | `media_nodes` | `media_common`, `media_vpn`, `media_arr`, `jellyfin` (`media`) |
+| `playbooks/elastic.yml` | `elastic_servers`, `elastic_agents` | `elastic_stack`, `elastic_agent` (`elastic`) |
+| `playbooks/apps.yml` | `app_nodes` | `donetick`, `nightlio`, `minecraft`, `yt_downloader`, `rclone` (`apps`) |
+
+### Common Commands
 
 ```bash
-cd ansible
-export ANSIBLE_CONFIG="$PWD/ansible.cfg"
-
-# Inspect inventory group/host layout and validate playbook syntax (local only):
+# Inspect inventory groups & validate syntax across all playbooks (local only):
 ansible-inventory --graph
 ansible-playbook site.yml --syntax-check
 
-# Dry-run (check mode + diff) Phase 1 base setup:
-ansible-playbook playbooks/base.yml -K --check --diff
+# Dry-run (read-only preview with unified diffs) any playbook or full site:
+ansible-playbook playbooks/edge.yml -K --ask-vault-pass --check --diff
+ansible-playbook site.yml -K --ask-vault-pass --check --diff
 
-# Apply Phase 1 base host & rootless Podman Quadlet prerequisites:
-ansible-playbook playbooks/base.yml -K
-
-# Run the full infrastructure convergence (pass --ask-vault-pass once vault.yml exists):
+# Apply full convergence or a single tagged role:
 ansible-playbook site.yml -K --ask-vault-pass
-
-# Run a single functional role by tag:
-ansible-playbook site.yml -K --ask-vault-pass --tags jellyfin
-
-# Force-overwrite existing remote .env files with updated Vault secrets:
-ansible-playbook site.yml -K --ask-vault-pass --tags caddy -e force_env=true
+ansible-playbook playbooks/apps.yml -K --ask-vault-pass --tags donetick
 ```
+
+---
+
+## 5. Day-2 Operations & CLI Flags
+
+### Useful Extra-Var (`-e`) Flags
+- **`-e force_env=true`** — Overwrites existing remote `.env` files (`caddy.env`, `glt.env`, `elastic.env`, `dt.env`, `ngo.env`) or `rclone.conf` with updated Vault secrets and triggers service reloads/restarts (defaults to `false` so routine runs never clobber live secrets).
+- **`-e caddy_upgrade_binary=true`** — Re-downloads the latest custom `/usr/local/bin/caddy` binary with `caddy-dns/duckdns` and restarts Caddy.
+- **`-e yt_downloader_force_rebuild=true`** — Forces a clean rootless rebuild of `localhost/ytj:latest` (pulls latest `yt-dlp` / `deno`).
+- **`-e rclone_upgrade=true`** — Upgrades `/usr/bin/rclone` from the official upstream RPM.
+- **`-e wireguard_prune_unlisted_peers=true`** — Revokes and deletes any WireGuard client `.conf` on the server that was removed from `wireguard_peers`.
+
+### Adding a WireGuard Client Peer
+1. Add the peer and static IP under `wireguard_peers` in `inventory/host_vars/homeserver.yml`:
+   ```yaml
+   wireguard_peers:
+     - name: "iphone"
+       ip: "10.66.66.2"
+     - name: "laptop"
+       ip: "10.66.66.3"
+   ```
+2. Apply `wireguard` (generates keys on-host and live-syncs `wg0` via `wg syncconf` without dropping active tunnels):
+   ```bash
+   ansible-playbook playbooks/edge.yml -K --ask-vault-pass --tags wireguard
+   ```
+3. Display the QR code on `homeserver` for mobile apps:
+   ```bash
+   su -c "qrencode -t ansiutf8 < /etc/wireguard/clients/laptop.conf"
+   ```
+
+### Exposing Another Local App via Caddy HTTPS (Over WireGuard/LAN)
+1. Add 2 lines under `caddy_vhosts` in `inventory/host_vars/homeserver.yml`:
+   ```yaml
+   caddy_vhosts:
+     - subdomain: "jf"
+       upstream: "127.0.0.1:8096"
+     - subdomain: "dt"
+       upstream: "127.0.0.1:2021"
+   ```
+2. Apply `caddy` (renders `/etc/caddy/conf.d/dt.caddy` and zero-downtime reloads Caddy; split-horizon `dnsmasq` already resolves `*.<domain>.duckdns.org` automatically):
+   ```bash
+   ansible-playbook playbooks/edge.yml -K --ask-vault-pass --tags caddy
+   ```

@@ -35,10 +35,10 @@ Meanwhile, the \*arr apps (`parr`, `rarr`, `sarr`) sit outside the VPN on `media
 
 | File | Purpose |
 |------|---------|
-| [`glt.container`](./glt.container) | VPN gateway container (Mullvad WireGuard), attached to `media.network` |
-| [`qbt.container`](./qbt.container) | Headless torrent client (`Network=container:glt`), mounts `/home/admin/media:/media:z` |
-| [`qbt-data.volume`](./qbt-data.volume) | Persistent named volume for qBittorrent settings & resume data |
-| [`scripts/install.sh`](./scripts/install.sh) | Deployment script (root, deploys to `/etc/containers/systemd/users/`) |
+| [`glt.container.j2`](../ansible/roles/media_vpn/templates/glt.container.j2) | VPN gateway container (Mullvad WireGuard), attached to `media.network` |
+| [`qbt.container.j2`](../ansible/roles/media_vpn/templates/qbt.container.j2) | Headless torrent client (`Network=container:glt`), mounts `/home/admin/media:/media:z` |
+| [`qbt-data.volume`](../ansible/roles/media_vpn/files/qbt-data.volume) | Persistent named volume for qBittorrent settings & resume data |
+| [`media_vpn/tasks/main.yml`](../ansible/roles/media_vpn/tasks/main.yml) | Ansible role tasks (deploys to `/etc/containers/systemd/users/`) |
 
 ---
 
@@ -126,22 +126,19 @@ flowchart TD
 
 ---
 
-## Deployment Steps
+## Deployment Steps (via Ansible)
 
 ```bash
-# 1. Ensure Mullvad WireGuard credentials are populated in glt.container
+cd ansible
 
-# 2. Deploy Quadlets (copies media.network from ../arr/ automatically if present)
-sudo ./mediaServer/vpn/scripts/install.sh admin
+# 1. Populate vault_mullvad_wg_private_key & vault_mullvad_wg_addresses in Vault
+EDITOR=vim ansible-vault edit inventory/group_vars/all/vault.yml
 
-# 3. Reload systemd user units and start the stack
-systemctl --user daemon-reload
-systemctl --user start glt.service qbt.service
+# 2. Deploy Gluetun + qBittorrent (media_common runs automatically as a dependency)
+ansible-playbook playbooks/media.yml -K --ask-vault-pass --tags media_vpn
 
-# 4. Check Gluetun connected to Mullvad
+# 3. On homeserver (as admin): verify Gluetun connected & get initial qBittorrent WebUI password
 podman logs --tail 40 glt
-
-# 5. Get initial qBittorrent WebUI temporary password from logs (first boot)
 podman logs qbt | grep -i password
 ```
 

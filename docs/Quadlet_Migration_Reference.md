@@ -121,25 +121,17 @@ Passwords (`ELASTIC_PASSWORD`, `KIBANA_PASSWORD`) still come from the env file b
 > [!NOTE]
 > The Kibana container expects `ELASTICSEARCH_PASSWORD` as its env var name, but your `.env` defines `KIBANA_PASSWORD`. Since Quadlets can't do `ELASTICSEARCH_PASSWORD=${KIBANA_PASSWORD}`, the [elastic.env](file:///home/f3gal08/workspace/Home_Server/elasticsearch/quadlets/elastic.env) file has **both** variables — you must set them to the same value.
 
-## Usage
+## Usage (via Ansible)
 
-### Install
+### Deploy Elastic Stack & Optional Fleet Server
 ```bash
-cd elasticsearch/quadlets
-./install.sh
-```
+cd ansible
 
-### Configure passwords
-```bash
-vim ~/.config/containers/systemd/elastic.env
-# Set ELASTIC_PASSWORD, KIBANA_PASSWORD, and ELASTICSEARCH_PASSWORD
-```
+# 1. Populate vault_elastic_password & vault_kibana_password in Vault
+EDITOR=vim ansible-vault edit inventory/group_vars/all/vault.yml
 
-### Start the stack
-```bash
-# Starting kibana pulls in the entire dependency chain:
-#   setup-certs → es01 → setup-passwords → kibana
-systemctl --user start elastic-kibana
+# 2. Deploy Elastic Stack Quadlets (starts setup-certs -> es01 -> setup-passwords -> kibana)
+ansible-playbook playbooks/elastic.yml -K --ask-vault-pass
 ```
 
 ### Monitor

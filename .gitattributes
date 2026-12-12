@@ -1,0 +1,2 @@
+# Enforce LF line endings for all Linux/Ansible/Quadlet/container files on Windows checkouts
+* text=auto eol=lf

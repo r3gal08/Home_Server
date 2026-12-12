@@ -10,6 +10,8 @@
     daemon_reload: true
     state: restarted
 
-- name: Reload systemd
+- name: Restart duckdns timer
   ansible.builtin.systemd_service:
+    name: duckdns-update.timer
     daemon_reload: true
+    state: restarted

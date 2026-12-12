@@ -19,7 +19,16 @@
     - "{{ quadlet_dir }}/elastic-scripts"
     - "{{ quadlet_dir }}/fleet-certs"
 
-- name: Deploy Elastic helper scripts
+- name: Deploy templated Elastic certificate generator script
+  ansible.builtin.template:
+    src: setup-certs.j2
+    dest: "{{ quadlet_dir }}/elastic-scripts/setup-certs"
+    owner: "{{ podman_user }}"
+    group: "{{ podman_group }}"
+    mode: "0755"
+    setype: container_file_t
+
+- name: Deploy static Elastic helper scripts
   ansible.builtin.copy:
     src: "scripts/{{ item }}"
     dest: "{{ quadlet_dir }}/elastic-scripts/{{ item }}"
@@ -28,7 +37,6 @@
     mode: "0755"
     setype: container_file_t
   loop:
-    - setup-certs
     - setup-passwords
     - kibana-entrypoint
 

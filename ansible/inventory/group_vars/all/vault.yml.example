@@ -10,7 +10,6 @@
 #   EDITOR=vim ansible-vault edit inventory/group_vars/all/vault.yml
 #
 # Once encrypted (header begins with `$ANSIBLE_VAULT;1.1;AES256`), `vault.yml`
-# is safe to sync in OneDrive and commit to Git.
 
 # ---- Bare-Metal Caddy & DuckDNS (/etc/caddy/caddy.env & DuckDNS updater) ----
 vault_duckdns_domain: "fuckoleary"

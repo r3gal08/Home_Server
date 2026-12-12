@@ -137,7 +137,7 @@
   loop:
     - duckdns-update.service
     - duckdns-update.timer
-  notify: Reload systemd
+  notify: Restart duckdns timer
 
 - name: Flush pending systemd reloads before starting Caddy and DuckDNS timer
   ansible.builtin.meta: flush_handlers

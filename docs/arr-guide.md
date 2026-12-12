@@ -66,23 +66,17 @@ Because source (`/media/downloads/...`) and destination (`/media/movies/...` or 
 
 ---
 
-## Deployment Steps
+## Deployment Steps (via Ansible)
 
 ```bash
-# 1. Deploy the *arr Quadlets and shared media.network
-sudo ./mediaServer/arr/scripts/install.sh admin
+cd ansible
 
-# 2. Deploy Gluetun + qBittorrent Quadlets
-sudo ./mediaServer/vpn/scripts/install.sh admin
+# Dry-run or deploy the complete media stack (media_common + media_vpn + media_arr + jellyfin):
+ansible-playbook playbooks/media.yml -K --ask-vault-pass --check --diff
+ansible-playbook playbooks/media.yml -K --ask-vault-pass
 
-# 3. Reload systemd user units (as admin)
-systemctl --user daemon-reload
-
-# 4. Restart Gluetun + qBittorrent so they attach to media.network
-systemctl --user restart glt.service qbt.service
-
-# 5. Start Prowlarr, Radarr, and Sonarr
-systemctl --user start parr.service rarr.service sarr.service
+# Or deploy only the *arr role (media_common runs automatically as a dependency):
+ansible-playbook playbooks/media.yml -K --ask-vault-pass --tags media_arr
 ```
 
 ---

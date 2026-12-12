@@ -67,51 +67,48 @@ sequenceDiagram
 
 | Repo Path | Deployed Path | Purpose |
 | :--- | :--- | :--- |
-| `baremetal/etc/caddy/Caddyfile` | `/etc/caddy/Caddyfile` | Global config, `(duckdns_tls)` & `(lan_wg_only)` snippets, imports `conf.d/*.caddy` |
-| `baremetal/etc/caddy/conf.d/*.caddy` | `/etc/caddy/conf.d/*.caddy` | Per-service proxy drop-ins (e.g. `jf.caddy`) |
-| `baremetal/etc/caddy/caddy.env.example` | `/etc/caddy/caddy.env` | Secrets (`DUCKDNS_DOMAIN`, `DUCKDNS_API_TOKEN`) — `root:caddy`, `640` |
-| `baremetal/etc/systemd/system/caddy.service.d/override.conf` | `/etc/systemd/system/caddy.service.d/override.conf` | Loads `caddy.env` and runs `/usr/local/bin/caddy` (survives `dnf upgrade`) |
-| `baremetal/etc/dnsmasq.d/wireguard.conf` | `/etc/dnsmasq.d/wireguard.conf` | Split-horizon DNS bound strictly to `wg0` (`10.66.66.1`) |
-| `baremetal/etc/systemd/system/dnsmasq.service.d/override.conf` | `/etc/systemd/system/dnsmasq.service.d/override.conf` | Starts `dnsmasq` after `wg-quick@wg0.service` |
-| `baremetal/scripts/install-caddy.sh` | — | Installs Caddy + DuckDNS binary, SELinux `httpd_can_network_connect`, `443/tcp`, configs |
-| `baremetal/scripts/install-wireguard.sh` | — | Installs WG + `dnsmasq` + `qrencode`, generates `wg0.conf`, configures `wireguard` zone |
-| `baremetal/scripts/wg-add-peer.sh` | — | Creates a split-tunnel peer with PSK, restarts `wg0`, prints QR code |
+| `ansible/roles/caddy/files/Caddyfile` | `/etc/caddy/Caddyfile` | Global config, `(duckdns_tls)` & `(lan_wg_only)` snippets, imports `conf.d/*.caddy` |
+| `ansible/roles/caddy/templates/vhost.caddy.j2` | `/etc/caddy/conf.d/*.caddy` | Per-service proxy drop-ins rendered from `caddy_vhosts` in `host_vars/homeserver.yml` |
+| `ansible/roles/caddy/templates/caddy.env.j2` | `/etc/caddy/caddy.env` | Secrets (`DUCKDNS_DOMAIN`, `DUCKDNS_API_TOKEN`) from Vault — `root:caddy`, `0640` |
+| `ansible/roles/caddy/files/override.conf` | `/etc/systemd/system/caddy.service.d/override.conf` | Loads `caddy.env` and runs `/usr/local/bin/caddy` (survives `dnf upgrade`) |
+| `ansible/roles/caddy/files/duckdns-update.*` | `/etc/systemd/system/duckdns-update.{service,timer}` | 5-minute DuckDNS IP updater timer reusing `/etc/caddy/caddy.env` via `curl -K -` |
+| `ansible/roles/wireguard/templates/wg0.conf.j2` | `/etc/wireguard/wg0.conf` | Inbound WireGuard config with static `wireguard_peers` from `host_vars/homeserver.yml` |
+| `ansible/roles/wireguard/templates/dnsmasq-wireguard.conf.j2` | `/etc/dnsmasq.d/wireguard.conf` | Split-horizon DNS bound strictly to `wg0` (`10.66.66.1`) |
+| `ansible/roles/wireguard/templates/dnsmasq-override.conf.j2` | `/etc/systemd/system/dnsmasq.service.d/override.conf` | Starts `dnsmasq` after `wg-quick@wg0.service` |
 
 ---
 
-## Quick Deploy
+## Quick Deploy (via Ansible)
 
 ```bash
-# 1. Deploy Caddy
-sudo ./baremetal/scripts/install-caddy.sh
-sudo nano /etc/caddy/caddy.env                # set DUCKDNS_DOMAIN & DUCKDNS_API_TOKEN
-sudo systemctl enable --now caddy.service
+cd ansible
 
-# 2. Deploy WireGuard + split-horizon dnsmasq
-sudo ./baremetal/scripts/install-wireguard.sh
+# 1. Populate vault_duckdns_domain & vault_duckdns_api_token in Vault
+EDITOR=vim ansible-vault edit inventory/group_vars/all/vault.yml
 
-# 3. On your router: forward ONLY UDP 51820 -> server's static LAN IP
-#    Ensure baremetal/usr/local/bin/duck cronjob is updating your public IP.
+# 2. Declare static WireGuard peers & Caddy vhosts in inventory/host_vars/homeserver.yml, then deploy:
+ansible-playbook playbooks/edge.yml -K --ask-vault-pass
 
-# 4. Add a phone/laptop peer & scan the QR code in the WireGuard app
-sudo ./baremetal/scripts/wg-add-peer.sh iphone
+# 3. On your router: forward ONLY UDP 51820 -> server's static LAN IP (never TCP 80/443).
+
+# 4. Display a peer's QR code on homeserver to scan in the WireGuard mobile app:
+su -c "qrencode -t ansiutf8 < /etc/wireguard/clients/iphone.conf"
 ```
 
 ---
 
 ## Adding Another Service
 
-1. Create `baremetal/etc/caddy/conf.d/<app>.caddy`:
-   ```caddyfile
-   <app>.{$DUCKDNS_DOMAIN}.duckdns.org {
-   	import duckdns_tls
-   	import lan_wg_only
-
-   	reverse_proxy 127.0.0.1:<port>
-   }
+1. Add an entry under `caddy_vhosts` in `ansible/inventory/host_vars/homeserver.yml`:
+   ```yaml
+   caddy_vhosts:
+     - subdomain: "jf"
+       upstream: "127.0.0.1:8096"
+     - subdomain: "dt"
+       upstream: "127.0.0.1:2021"
    ```
-2. Re-run `sudo ./baremetal/scripts/install-caddy.sh` (preserves `caddy.env` and reloads Caddy).
-3. No `dnsmasq` or WireGuard changes needed—`*.fuckoleary.duckdns.org` resolves automatically.
+2. Run `ansible-playbook playbooks/edge.yml -K --ask-vault-pass --tags caddy` (preserves `caddy.env` and zero-downtime reloads Caddy).
+3. No `dnsmasq` or WireGuard changes needed—`*.<domain>.duckdns.org` resolves automatically.
 
 ---
 
@@ -130,9 +127,9 @@ sudo wg show
 sudo firewall-cmd --zone=wireguard --list-all
 dig @10.66.66.1 jf.fuckoleary.duckdns.org +short   # expects 10.66.66.1
 
-# Re-display a peer's QR code / upgrade custom Caddy binary
-sudo qrencode -t ansiutf8 < /etc/wireguard/clients/iphone.conf
-sudo ./baremetal/scripts/install-caddy.sh --upgrade-binary
+# Re-display a peer's QR code / upgrade custom Caddy binary via Ansible
+su -c "qrencode -t ansiutf8 < /etc/wireguard/clients/iphone.conf"
+ansible-playbook playbooks/edge.yml -K --ask-vault-pass --tags caddy -e caddy_upgrade_binary=true
 ```
 
 ## Notes

@@ -38,21 +38,21 @@ instances:
       - localhost
     ip:
       - 127.0.0.1
-      - 192.168.2.56
+      - {{ elastic_host_ip }}
   - name: kibana
     dns:
       - kibana
       - localhost
     ip:
       - 127.0.0.1
-      - 192.168.2.56
+      - {{ elastic_host_ip }}
   - name: fleet-server
     dns:
       - fleet-server
       - localhost
     ip:
       - 127.0.0.1
-      - 192.168.2.56
+      - {{ elastic_host_ip }}
 INSTANCES
 
   bin/elasticsearch-certutil cert --silent --pem \
@@ -85,4 +85,3 @@ if [ -d /fleet-certs ]; then
 fi
 
 echo "Certificate setup complete!"
-
