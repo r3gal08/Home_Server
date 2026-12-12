@@ -6,6 +6,7 @@ Wants=network-online.target
 [Service]
 Type=oneshot
 EnvironmentFile=/etc/caddy/caddy.env
-# Pipe config via stdin (`-K -`) with shell builtin `printf` so DUCKDNS_API_TOKEN
-# never appears in process CLI arguments (`/proc/<pid>/cmdline`, `ps aux`).
-ExecStart=/bin/sh -c 'printf "url=https://www.duckdns.org/update?domains=%s&token=%s&ip=\n" "${DUCKDNS_DOMAIN}" "${DUCKDNS_API_TOKEN}" | curl -fsS -K - >/dev/null'
+# Pipe config via stdin (`-K -`) with shell builtin `echo`, and escape `$` as `$$`
+# so systemd passes literal `${...}` to `/bin/sh` instead of expanding the token into argv (`ps aux`).
+# Avoid `%s` (systemd unit specifier) and check `grep -qx OK` since DuckDNS returns HTTP 200 with body `KO` on error.
+ExecStart=/bin/sh -c 'echo "url=https://www.duckdns.org/update?domains=$${DUCKDNS_DOMAIN}&token=$${DUCKDNS_API_TOKEN}&ip=" | curl -fsS -K - | grep -qx OK'

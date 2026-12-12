@@ -1,5 +1,6 @@
-# Ansible local artifacts & unencrypted password files
+# Ansible local artifacts & vault files
 *.retry
+vault.yml
 .vault_pass
 .vault_pass.*
 *.vault_pass
