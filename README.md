@@ -8,7 +8,7 @@ Declarative Ansible automation, rootless Podman Quadlets, and bare-metal edge ne
 
 ```text
 Home_Server/
-├── ansible/                 # Primary Ansible playbooks, inventory, and 15 roles
+├── ansible/                 # Primary Ansible playbooks, inventory, and 16 roles
 │   ├── README.md            # Operator runbook (setup, Vault, playbooks, tags, day-2 ops)
 │   ├── site.yml             # Master infrastructure playbook
 │   ├── inventory/           # Capability-grouped inventory, group_vars, and host_vars

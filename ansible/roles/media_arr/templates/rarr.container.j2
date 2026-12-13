@@ -15,6 +15,7 @@
 Description=Radarr Movie Manager
 After=network-online.target glt.service
 Wants=network-online.target glt.service
+AssertPathExists={{ media_dir }}
 
 [Container]
 Image=lscr.io/linuxserver/radarr:latest

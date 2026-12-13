@@ -36,7 +36,7 @@ Meanwhile, the \*arr apps (`parr`, `rarr`, `sarr`) sit outside the VPN on `media
 | File | Purpose |
 |------|---------|
 | [`glt.container.j2`](../ansible/roles/media_vpn/templates/glt.container.j2) | VPN gateway container (Mullvad WireGuard), attached to `media.network` |
-| [`qbt.container.j2`](../ansible/roles/media_vpn/templates/qbt.container.j2) | Headless torrent client (`Network=container:glt`), mounts `/home/admin/media:/media:z` |
+| [`qbt.container.j2`](../ansible/roles/media_vpn/templates/qbt.container.j2) | Headless torrent client (`Network=container:glt`), mounts `/mnt/storage/media:/media:z` |
 | [`qbt-data.volume`](../ansible/roles/media_vpn/files/qbt-data.volume) | Persistent named volume for qBittorrent settings & resume data |
 | [`media_vpn/tasks/main.yml`](../ansible/roles/media_vpn/tasks/main.yml) | Ansible role tasks (deploys to `/etc/containers/systemd/users/`) |
 

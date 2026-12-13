@@ -6,6 +6,6 @@ timezone: "America/Halifax"
 podman_user: "admin"
 podman_group: "admin"
 quadlet_dir: "/etc/containers/systemd/users"
-media_dir: "/home/{{ podman_user }}/media"
+media_dir: "/mnt/storage/media"
 
 force_env: false

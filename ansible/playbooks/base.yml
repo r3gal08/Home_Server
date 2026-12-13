@@ -13,6 +13,11 @@
         - base
         - common
 
+    - role: configure_mount
+      tags:
+        - base
+        - configure_mount
+
     - role: podman_quadlet
       tags:
         - base

@@ -1,0 +1,66 @@
+---
+- name: Validate host_mounts entries have real block-device identifiers configured
+  ansible.builtin.assert:
+    that:
+      - item.path is defined and (item.path | trim | length > 0)
+      - item.src is defined and (item.src | trim | length > 0)
+      - "'REPLACE_WITH_' not in item.src"
+      - item.fstype is defined and (item.fstype | trim | length > 0)
+    fail_msg: >-
+      Placeholder or incomplete mount entry for '{{ item.path | default('unknown') }}'.
+      Run `lsblk -no UUID,FSTYPE /dev/sdb1` on {{ inventory_hostname }} and set `src: "UUID=..."`
+      and `fstype` under `host_mounts` in inventory/host_vars/{{ inventory_hostname }}.yml.
+  loop: "{{ host_mounts }}"
+  loop_control:
+    label: "{{ item.path | default('unknown') }}"
+
+- name: Ensure mountpoint directory exists on host before mounting
+  ansible.builtin.file:
+    path: "{{ item.path }}"
+    state: directory
+    owner: root
+    group: root
+    mode: "0755"
+  loop: "{{ host_mounts }}"
+  loop_control:
+    label: "{{ item.path }}"
+  when:
+    - (item.state | default('mounted')) in ['mounted', 'present']
+    - item.path not in (ansible_facts.mounts | map(attribute='mount') | list)
+
+- name: Persist and mount host storage volumes in /etc/fstab
+  ansible.posix.mount:
+    path: "{{ item.path }}"
+    src: "{{ item.src }}"
+    fstype: "{{ item.fstype }}"
+    opts: "{{ item.opts | default('defaults,nofail,noatime') }}"
+    dump: "{{ item.dump | default(0) }}"
+    passno: "{{ item.passno | default((item.fstype == 'ext4') | ternary(2, 0)) }}"
+    state: "{{ item.state | default('mounted') }}"
+  loop: "{{ host_mounts }}"
+  loop_control:
+    label: "{{ item.path }}"
+
+- name: Ensure mounted storage root directories allow unprivileged user traversal
+  ansible.builtin.file:
+    path: "{{ item.path }}"
+    state: directory
+    owner: "{{ item.owner | default('root') }}"
+    group: "{{ item.group | default('root') }}"
+    mode: "{{ item.mode | default('0755') }}"
+  loop: "{{ host_mounts }}"
+  loop_control:
+    label: "{{ item.path }}"
+  when: (item.state | default('mounted')) == 'mounted'
+
+- name: Ensure mounted storage root directories have valid SELinux context
+  ansible.builtin.command:
+    cmd: "restorecon -v {{ item.path }}"
+  register: _mount_restorecon
+  changed_when: (_mount_restorecon.stdout | default('')) | length > 0
+  loop: "{{ host_mounts }}"
+  loop_control:
+    label: "{{ item.path }}"
+  when:
+    - ansible_facts.selinux.status == "enabled"
+    - (item.state | default('mounted')) == 'mounted'
