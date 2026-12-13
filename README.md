@@ -20,8 +20,6 @@ Home_Server/
 │   ├── vpn-guide.md         # Gluetun Mullvad WireGuard kill-switch & qBittorrent binding
 │   ├── Quadlet_Migration_Reference.md
 │   └── plex-to-jellyfin-migration.md
-├── googleDrive/
-│   └── driveVault/          # Custom Go age-encrypted Google Drive backup CLI (main.go)
 └── legacy/                  # Archived pre-Ansible Bash install scripts & standalone configs
 ```
 

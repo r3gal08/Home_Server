@@ -233,10 +233,9 @@ func runGet(args []string) error {
 		if err := runRclone("deletefile", "--drive-use-trash=false", remoteTarget); err != nil {
 			return fmt.Errorf("file decrypted cleanly, but remote deletion failed: %w", err)
 		}
-		rec.Status = "deleted"
-		rec.Password = "[WIPED]"
+		records = append(records[:idx], records[idx+1:]...)
 		if err := saveCSVAtomic(*csvPath, records); err != nil {
-			return fmt.Errorf("remote deleted, but failed updating CSV status: %w", err)
+			return fmt.Errorf("remote deleted, but failed removing record from CSV: %w", err)
 		}
 	} else {
 		fmt.Println("[3/3] Skipping remote deletion (-keep-remote set).")

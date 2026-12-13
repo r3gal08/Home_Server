@@ -7,3 +7,7 @@ rclone_config_dir: "/home/{{ podman_user }}/.config/rclone"
 rclone_arch_map:
   x86_64: "amd64"
   aarch64: "arm64"
+
+drivevault_src_dir: "{{ role_path }}/files/drivevault"
+drivevault_build_output: "/tmp/drivevault-{{ rclone_arch_map[ansible_facts.architecture] }}"
+drivevault_install_path: "/usr/local/bin/drivevault"

@@ -34,3 +34,41 @@
     force: "{{ force_env | bool }}"
   no_log: true
   when: vault_rclone_conf | default('') | length > 0
+
+- name: Build static drivevault CLI binary on control node
+  ansible.builtin.command:
+    cmd: "go build -ldflags='-s -w' -o {{ drivevault_build_output }} ."
+    chdir: "{{ drivevault_src_dir }}"
+  environment:
+    CGO_ENABLED: "0"
+    GOOS: "linux"
+    GOARCH: "{{ rclone_arch_map[ansible_facts.architecture] }}"
+  delegate_to: localhost
+  become: false
+  changed_when: false
+
+- name: Check compiled drivevault binary on control node
+  ansible.builtin.stat:
+    path: "{{ drivevault_build_output }}"
+  register: _drivevault_local_bin
+  delegate_to: localhost
+  become: false
+
+- name: Deploy drivevault CLI binary to {{ drivevault_install_path }}
+  ansible.builtin.copy:
+    src: "{{ drivevault_build_output }}"
+    dest: "{{ drivevault_install_path }}"
+    owner: "root"
+    group: "{{ podman_group }}"
+    mode: "0755"
+  register: _drivevault_deploy
+  when: _drivevault_local_bin.stat.exists
+
+- name: Restore SELinux context on {{ drivevault_install_path }}
+  ansible.builtin.command:
+    cmd: "restorecon -v {{ drivevault_install_path }}"
+  register: _drivevault_restorecon
+  changed_when: (_drivevault_restorecon.stdout | default('')) | length > 0
+  when:
+    - ansible_facts.selinux.status == "enabled"
+    - _drivevault_deploy.changed | default(false)
