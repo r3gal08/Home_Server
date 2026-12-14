@@ -5,6 +5,7 @@
       - item.path is defined and (item.path | trim | length > 0)
       - item.src is defined and (item.src | trim | length > 0)
       - "'REPLACE_WITH_' not in item.src"
+      - item.src is match('^(/|UUID=|LABEL=|PARTUUID=|PARTLABEL=)')
       - item.fstype is defined and (item.fstype | trim | length > 0)
     fail_msg: >-
       Placeholder or incomplete mount entry for '{{ item.path | default('unknown') }}'.
