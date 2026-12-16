@@ -119,8 +119,8 @@
   notify: Restart caddy
 
 - name: Deploy Caddy systemd drop-in override
-  ansible.builtin.copy:
-    src: override.conf
+  ansible.builtin.template:
+    src: override.conf.j2
     dest: /etc/systemd/system/caddy.service.d/override.conf
     owner: root
     group: root

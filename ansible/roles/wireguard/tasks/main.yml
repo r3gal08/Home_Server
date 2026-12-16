@@ -43,6 +43,46 @@
     - /etc/wireguard
     - /etc/wireguard/clients
 
+# Firewalld: 51820/udp on default zone; dedicated 'wireguard' zone for wg0 (dns, https, ssh).
+# Configured before wg0 or dnsmasq handlers are queued so `flush_handlers` only reloads firewalld
+# and locks down the zone before wg0 ever comes online.
+- name: Open WireGuard UDP port in default firewalld zone
+  ansible.posix.firewalld:
+    port: "{{ wg_port }}/udp"
+    permanent: true
+    immediate: true
+    state: enabled
+
+- name: Ensure dedicated wireguard firewalld zone exists
+  ansible.posix.firewalld:
+    zone: wireguard
+    permanent: true
+    state: present
+  notify: Reload firewalld
+
+- name: Flush firewalld reload if wireguard zone was newly created
+  ansible.builtin.meta: flush_handlers
+
+- name: Bind {{ wg_interface }} interface to wireguard firewalld zone
+  ansible.posix.firewalld:
+    zone: wireguard
+    interface: "{{ wg_interface }}"
+    permanent: true
+    immediate: true
+    state: enabled
+
+- name: Allow DNS, HTTPS, and SSH inside wireguard firewalld zone
+  ansible.posix.firewalld:
+    zone: wireguard
+    service: "{{ item }}"
+    permanent: true
+    immediate: true
+    state: enabled
+  loop:
+    - dns
+    - https
+    - ssh
+
 # Safety guard: prevent accidentally wiping live peers from wg0.conf that aren't in host_vars yet
 - name: Discover existing WireGuard client configs on host
   ansible.builtin.find:
@@ -232,43 +272,8 @@
     mode: "0644"
   notify: Restart dnsmasq
 
-# Firewalld: 51820/udp on default zone; dedicated 'wireguard' zone for wg0 (dns, https, ssh)
-- name: Open WireGuard UDP port in default firewalld zone
-  ansible.posix.firewalld:
-    port: "{{ wg_port }}/udp"
-    permanent: true
-    immediate: true
-    state: enabled
-
-- name: Ensure dedicated wireguard firewalld zone exists
-  ansible.posix.firewalld:
-    zone: wireguard
-    permanent: true
-    state: present
-  notify: Reload firewalld
-
-- name: Flush firewalld reload if wireguard zone was newly created
+- name: Flush pending WireGuard and dnsmasq handlers before starting services
   ansible.builtin.meta: flush_handlers
-
-- name: Bind {{ wg_interface }} interface to wireguard firewalld zone
-  ansible.posix.firewalld:
-    zone: wireguard
-    interface: "{{ wg_interface }}"
-    permanent: true
-    immediate: true
-    state: enabled
-
-- name: Allow DNS, HTTPS, and SSH inside wireguard firewalld zone
-  ansible.posix.firewalld:
-    zone: wireguard
-    service: "{{ item }}"
-    permanent: true
-    immediate: true
-    state: enabled
-  loop:
-    - dns
-    - https
-    - ssh
 
 - name: Ensure wg-quick@{{ wg_interface }} and dnsmasq services are enabled and started
   ansible.builtin.systemd_service:

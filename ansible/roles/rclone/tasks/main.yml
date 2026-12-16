@@ -26,7 +26,7 @@
 # so force defaults to false (`force_env`) to never overwrite live refreshed tokens.
 - name: Deploy rclone.conf from Vault when provided
   ansible.builtin.copy:
-    content: "{{ vault_rclone_conf }}\n"
+    content: "{{ vault_rclone_conf | trim }}\n"
     dest: "{{ rclone_config_dir }}/rclone.conf"
     owner: "{{ podman_user }}"
     group: "{{ podman_group }}"

@@ -1,14 +1,14 @@
 ---
-- name: Reload caddy
-  ansible.builtin.systemd_service:
-    name: caddy.service
-    state: reloaded
-
 - name: Restart caddy
   ansible.builtin.systemd_service:
     name: caddy.service
     daemon_reload: true
     state: restarted
+
+- name: Reload caddy
+  ansible.builtin.systemd_service:
+    name: caddy.service
+    state: reloaded
 
 - name: Restart duckdns timer
   ansible.builtin.systemd_service:

@@ -42,6 +42,9 @@
       Delegate=yes
   notify: Reload system systemd
 
+- name: Flush system systemd reload before starting user manager
+  ansible.builtin.meta: flush_handlers
+
 - name: Enable systemd lingering for {{ podman_user }}
   ansible.builtin.command:
     cmd: "loginctl enable-linger {{ podman_user }}"

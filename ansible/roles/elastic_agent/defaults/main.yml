@@ -2,12 +2,16 @@
 quadlet_dir: "/etc/containers/systemd/users"
 elastic_agent_version: "9.5.5"
 elastic_agent_fleet_server: false
-elastic_agent_fleet_url: "https://{{ hostvars[groups['elastic_servers'][0]].ansible_host }}:8220"
+elastic_agent_fleet_port: 8220
+elastic_agent_fleet_url: "https://{{ hostvars[groups['elastic_servers'][0]].ansible_host }}:{{ elastic_agent_fleet_port }}"
 elastic_agent_es_url: "https://{{ hostvars[groups['elastic_servers'][0]].ansible_host }}:9200"
 elastic_agent_fleet_policy: "fleet-server-policy"
-elastic_agent_fleet_port: 8220
 elastic_agent_certs_dir: "{{ quadlet_dir }}/fleet-certs"
-elastic_agent_ca_cert: "{{ elastic_agent_certs_dir }}/ca.crt"
+# TODO: Replace hardcoded /usr/share/kibana/config/certs/ca/ca.crt path (currently required to match
+# xpack.fleet.outputs ssl.certificate_authorities in kibana.yml). Hardcoding a Linux container path
+# on enrolled hosts is brittle and breaks Windows Elastic Agent nodes (switch to ca_trusted_fingerprint
+# or inline PEM in Fleet output settings).
+elastic_agent_ca_cert: "/usr/share/kibana/config/certs/ca/ca.crt"
 elastic_agent_arch_map:
   x86_64: "x86_64"
   aarch64: "arm64"

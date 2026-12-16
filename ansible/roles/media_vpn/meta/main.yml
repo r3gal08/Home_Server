@@ -3,3 +3,5 @@ dependencies:
   - role: media_common
     tags:
       - media_common
+      - media_vpn
+      - media_arr

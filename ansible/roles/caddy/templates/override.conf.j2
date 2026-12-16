@@ -3,7 +3,7 @@
 #
 # Why a systemd drop-in:
 #   1. Loads DuckDNS secrets from /etc/caddy/caddy.env without hardcoding them in Caddyfile.
-#   2. Points ExecStart/ExecReload to /usr/local/bin/caddy (the DuckDNS-enabled build)
+#   2. Points ExecStart/ExecReload to {{ caddy_custom_bin }} (the DuckDNS-enabled build)
 #      so `dnf upgrade` on the stock @caddy/caddy RPM never overwrites the DuckDNS plugin.
 #
 
@@ -11,8 +11,8 @@
 [Service]
 EnvironmentFile=/etc/caddy/caddy.env
 ExecStartPre=
-ExecStartPre=/usr/local/bin/caddy validate --config /etc/caddy/Caddyfile
+ExecStartPre={{ caddy_custom_bin }} validate --config /etc/caddy/Caddyfile
 ExecStart=
-ExecStart=/usr/local/bin/caddy run --environ --config /etc/caddy/Caddyfile
+ExecStart={{ caddy_custom_bin }} run --environ --config /etc/caddy/Caddyfile
 ExecReload=
-ExecReload=/usr/local/bin/caddy reload --config /etc/caddy/Caddyfile --force
+ExecReload={{ caddy_custom_bin }} reload --config /etc/caddy/Caddyfile --force

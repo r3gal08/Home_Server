@@ -13,7 +13,7 @@
     path: "{{ item }}"
   register: _fleet_cert_stats
   loop:
-    - "{{ elastic_agent_ca_cert }}"
+    - "{{ elastic_agent_certs_dir }}/ca.crt"
     - "{{ elastic_agent_certs_dir }}/fleet-server/fleet-server.crt"
     - "{{ elastic_agent_certs_dir }}/fleet-server/fleet-server.key"
   when:
@@ -55,6 +55,46 @@
     - elastic_agent_fleet_server | bool
     - _elastic_agent_bin.stat.exists or (vault_fleet_server_service_token | default('') | length > 0)
 
+# TODO: kibana.yml's xpack.fleet.outputs currently pushes `/usr/share/kibana/config/certs/ca/ca.crt`
+# to all enrolled agents as a local filesystem path, which doesn't work on Windows nodes and forces
+# staging ca.crt into /usr/share/kibana/... on every host. Replace with ca_trusted_fingerprint / inline PEM.
+- name: Fetch exported Fleet CA certificate from Elastic Server
+  ansible.builtin.slurp:
+    src: "{{ elastic_agent_certs_dir }}/ca.crt"
+  register: _fleet_ca_slurp
+  delegate_to: "{{ groups['elastic_servers'][0] }}"
+  when:
+    - not _elastic_agent_bin.stat.exists
+    - >-
+      (elastic_agent_fleet_server | bool and (vault_fleet_server_service_token | default('') | length > 0))
+      or (not (elastic_agent_fleet_server | bool) and (vault_elastic_agent_enrollment_token | default('') | length > 0))
+
+- name: Ensure Fleet CA certificate directory exists on target host
+  ansible.builtin.file:
+    path: "{{ elastic_agent_ca_cert | dirname }}"
+    state: directory
+    owner: root
+    group: root
+    mode: "0755"
+  when:
+    - not _elastic_agent_bin.stat.exists
+    - >-
+      (elastic_agent_fleet_server | bool and (vault_fleet_server_service_token | default('') | length > 0))
+      or (not (elastic_agent_fleet_server | bool) and (vault_elastic_agent_enrollment_token | default('') | length > 0))
+
+- name: Stage Fleet CA certificate at {{ elastic_agent_ca_cert }}
+  ansible.builtin.copy:
+    content: "{{ _fleet_ca_slurp.content | b64decode }}"
+    dest: "{{ elastic_agent_ca_cert }}"
+    owner: root
+    group: root
+    mode: "0644"
+  when:
+    - not _elastic_agent_bin.stat.exists
+    - >-
+      (elastic_agent_fleet_server | bool and (vault_fleet_server_service_token | default('') | length > 0))
+      or (not (elastic_agent_fleet_server | bool) and (vault_elastic_agent_enrollment_token | default('') | length > 0))
+
 - name: Install and enroll Elastic Fleet Server
   ansible.builtin.command:
     argv:
@@ -95,6 +135,14 @@
     - not _elastic_agent_bin.stat.exists
     - not (elastic_agent_fleet_server | bool)
     - vault_elastic_agent_enrollment_token | default('') | length > 0
+
+- name: Remove extracted Elastic Agent installer from /tmp
+  ansible.builtin.file:
+    path: "/tmp/elastic-agent-{{ elastic_agent_version }}-linux-{{ elastic_agent_arch_map[ansible_facts.architecture] }}"
+    state: absent
+  when: >-
+    (_fleet_install.changed | default(false))
+    or (_agent_install.changed | default(false))
 
 - name: Ensure elastic-agent service is enabled and active when installed
   ansible.builtin.systemd_service:

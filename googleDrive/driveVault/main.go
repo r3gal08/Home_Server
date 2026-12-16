@@ -1,3 +1,38 @@
+// driveVault is a client-side encrypted Google Drive archive CLI backed by age and rclone.
+//
+// How it works:
+//   - put:  Generates a unique 256-bit random passphrase and an obfuscated `<32-hex>.bin`
+//           remote filename, streams the source file through age encryption while computing
+//           its plaintext SHA-256, uploads the ciphertext via `rclone copyto`, records the
+//           metadata/key in a local CSV ledger (`vault_ledger.csv`), and deletes the temp file.
+//   - get:  Downloads the `.bin` file via `rclone copyto` (leaving remote intact during
+//           transfer), decrypts and authenticates it with age, and verifies the plaintext
+//           SHA-256 against the ledger. Only if both decryption and the SHA-256 checksum
+//           succeed does it permanently delete the remote archive (`--drive-use-trash=false`)
+//           and wipe the key in the CSV (unless `-keep-remote` is passed).
+//   - list: Displays tracked archives, sizes, timestamps, and upload/delete status.
+//
+// Security & quantum resistance:
+//   - Encryption: Uses purely symmetric age (`NewScryptRecipient`: scrypt -> HKDF-SHA-256 ->
+//     ChaCha20-Poly1305 STREAM AEAD) with a fresh 256-bit `crypto/rand` key per file. Because
+//     no public-key crypto (RSA/X25519) is used, it is immune to Shor's quantum algorithm.
+//     Note that the age v1 spec wraps an internal 128-bit file key: this meets NIST Level 1
+//     practical estimates against Grover's algorithm (due to poor quantum parallelization),
+//     but does NOT meet NSA CNSA 2.0 standards, which disallow 128-bit and mandate 256-bit.
+//   - Cloud privacy: Google Drive only sees opaque ciphertext, random `.bin` filenames,
+//     approximate file sizes, and upload/delete timestamps—never contents or original names.
+//   - Local trust boundary: `vault_ledger.csv` stores active keys and metadata in plaintext
+//     (mode 0600). Keep it out of cloud-synced folders (OneDrive/Git) and on an encrypted disk.
+//
+// TODO: Future hardening improvements:
+//   - Upgrade encryption from age v1 (128-bit internal file key) to true end-to-end 256-bit
+//     symmetric encryption (e.g., streaming AES-256-GCM or XChaCha20-Poly1305) for CNSA 2.0
+//     post-quantum margin.
+//   - For `get`: decrypt to `<destPath>.partial` and atomically os.Rename to `<destPath>` only
+//     after SHA-256 verification succeeds, so interrupted decrypts are clearly marked as partial.
+//   - For `get`: call out.Sync() (fsync) before deleting the remote archive with --drive-use-trash=false.
+//   - Handle SIGINT/SIGTERM/SIGHUP to clean up temporary `.dl_` / `.partial` files on disconnect.
+
 package main
 
 import (
