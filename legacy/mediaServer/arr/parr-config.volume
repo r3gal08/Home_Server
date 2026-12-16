@@ -1,8 +1,0 @@
-[Unit]
-Description=Prowlarr Configuration Volume
-
-[Volume]
-VolumeName=parr-config
-
-[Install]
-WantedBy=default.target

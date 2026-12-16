@@ -4,12 +4,12 @@ Idempotent Ansible automation for deploying bare-metal edge networking (`wiregua
 
 ---
 
-## 1. Control Node Setup (Rocky Linux 8 WSL2 or Linux Host)
+## 1. Control Node Setup
 
-Because Rocky Linux 8 managed nodes use system Python 3.6 for `dnf` and SELinux bindings, use a Rocky 8 WSL2 distro (or any control node running `ansible-core` 2.16) and install the pinned collections in `requirements.yml`:
+Because Rocky Linux 8 managed nodes use system Python 3.6 for `dnf` and SELinux bindings, run `ansible-core` 2.16 on the Linux management node (e.g., Rocky Linux 8) and install the pinned collections in `requirements.yml`:
 
 ```bash
-# Inside Rocky 8 WSL2 control node:
+# On the Linux management node:
 sudo dnf install -y epel-release
 sudo dnf install -y ansible-core openssh-clients sshpass git vim
 
@@ -17,13 +17,13 @@ cd ansible
 ansible-galaxy collection install -r requirements.yml
 ```
 
-> **WSL2 `/mnt/c` Permissions Note:** Enable `[automount] options = "metadata,umask=22,fmask=11"` in `/etc/wsl.conf` so `/mnt/c/...` isn't mounted world-writable (`0777`), or export `export ANSIBLE_CONFIG="$PWD/ansible.cfg"` in your shell so Ansible loads `ansible.cfg`.
+> **Directory Permissions Note:** Ansible ignores `ansible.cfg` if the working directory is world-writable (`0777`, common on mounted filesystems). Ensure standard directory permissions (`0755`) or explicitly export `ANSIBLE_CONFIG="$PWD/ansible.cfg"`.
 
 ---
 
 ## 2. One-Time SSH Key Bootstrap
 
-Generates `~/.ssh/id_ed25519` on your control node (if missing) and authorizes it for `admin` on `homeserver`:
+Generates `~/.ssh/id_ed25519` on the control node (if missing) and authorizes it for `admin` on `homeserver`:
 
 ```bash
 cd ansible
@@ -37,7 +37,7 @@ ANSIBLE_HOST_KEY_CHECKING=False ansible-playbook playbooks/bootstrap_ssh.yml -k
 
 ## 3. Encrypted Ansible Vault Setup
 
-Create `inventory/group_vars/all/vault.yml` (gitignored) and encrypt it **before** entering real secrets so plaintext never touches OneDrive:
+Create `inventory/group_vars/all/vault.yml` (gitignored) and encrypt it **before** entering real secrets so plaintext never touches disk or cloud sync:
 
 ```bash
 cd ansible

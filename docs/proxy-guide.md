@@ -21,9 +21,9 @@ flowchart LR
     LAN -->|"Direct LAN ports<br/>(unchanged)"| Apps
 ```
 
-- **Stealth remote access:** Only `51820/udp` is forwarded on your router. Ports `80` and `443` stay closed to the public internet.
+- **Stealth remote access:** Only `51820/udp` is forwarded on the router. Ports `80` and `443` stay closed to the public internet.
 - **Valid HTTPS without public ports:** Caddy uses `github.com/caddy-dns/duckdns` (DNS-01 TXT records) for Let's Encrypt certs and aborts any non-`private_ranges` IP via `(lan_wg_only)`.
-- **Split-tunnel + split-horizon DNS:** Peers route only `10.66.66.0/24` through WireGuard (`AllowedIPs`). `dnsmasq` on `wg0` resolves `*.fuckoleary.duckdns.org` → `10.66.66.1` inside the tunnel while public DuckDNS keeps pointing to your home WAN IP.
+- **Split-tunnel + split-horizon DNS:** Peers route only `10.66.66.0/24` through WireGuard (`AllowedIPs`). `dnsmasq` on `wg0` resolves `*.fuckoleary.duckdns.org` → `10.66.66.1` inside the tunnel while public DuckDNS continues resolving to the home WAN IP.
 
 ---
 
@@ -56,9 +56,9 @@ sequenceDiagram
 ```
 
 - **Why DuckDNS is still required even though `dnsmasq` answers inside WireGuard:**
-  1. **Bootstrapping WireGuard:** Before the tunnel is open, your phone can't reach `10.66.66.1` yet—it needs public DuckDNS to find your home WAN IP for `51820/udp`.
-  2. **Trusted HTTPS certs:** Let's Encrypt only signs real public domains (not private names like `jellyfin` or `.local`). Because `jf.fuckoleary.duckdns.org` is a real DuckDNS subdomain, Caddy uses DuckDNS's API to publish a temporary `_acme-challenge` TXT record and obtain/auto-renew a trusted Let's Encrypt cert for `jf.fuckoleary.duckdns.org` (and any future `<app>.fuckoleary.duckdns.org` drop-in) every ~60 days—giving you valid HTTPS on phones/browsers with zero self-signed cert warnings and no public port `80`/`443` needed.
-- **No per-subdomain setup on DuckDNS:** You only register `fuckoleary.duckdns.org`. Inside WireGuard, `dnsmasq`'s `address=/fuckoleary.duckdns.org/10.66.66.1` wildcard automatically resolves `jf.`, `dt.`, `rarr.`, etc. to `10.66.66.1`.
+  1. **Bootstrapping WireGuard:** Before the tunnel is open, a remote client cannot reach `10.66.66.1` yet—it queries public DuckDNS to resolve the home WAN IP for `51820/udp`.
+  2. **Trusted HTTPS certs:** Let's Encrypt only signs real public domains (not private names like `jellyfin` or `.local`). Because `jf.fuckoleary.duckdns.org` is a real DuckDNS subdomain, Caddy uses DuckDNS's API to publish a temporary `_acme-challenge` TXT record and obtain/auto-renew a trusted Let's Encrypt cert for `jf.fuckoleary.duckdns.org` (and any future `<app>.fuckoleary.duckdns.org` drop-in) every ~60 days—providing valid HTTPS on mobile clients and browsers with zero self-signed cert warnings and no public port `80`/`443` needed.
+- **No per-subdomain setup on DuckDNS:** Only `fuckoleary.duckdns.org` is registered on DuckDNS. Inside WireGuard, `dnsmasq`'s `address=/fuckoleary.duckdns.org/10.66.66.1` wildcard automatically resolves `jf.`, `dt.`, `rarr.`, etc. to `10.66.66.1`.
 - **Everyday 5G traffic stays off the tunnel:** Queries for non-DuckDNS sites (e.g. `youtube.com`) are forwarded by `dnsmasq` to `1.1.1.1`/`8.8.8.8`, and because `AllowedIPs = 10.66.66.0/24`, their actual data goes straight over 5G.
 
 ---
@@ -89,7 +89,7 @@ EDITOR=vim ansible-vault edit inventory/group_vars/all/vault.yml
 # 2. Declare static WireGuard peers & Caddy vhosts in inventory/host_vars/homeserver.yml, then deploy:
 ansible-playbook playbooks/edge.yml -K --ask-vault-pass
 
-# 3. On your router: forward ONLY UDP 51820 -> server's static LAN IP (never TCP 80/443).
+# 3. On the router: forward ONLY UDP 51820 -> server's static LAN IP (never TCP 80/443).
 
 # 4. Display a peer's QR code on homeserver to scan in the WireGuard mobile app:
 su -c "qrencode -t ansiutf8 < /etc/wireguard/clients/iphone.conf"
@@ -115,16 +115,15 @@ su -c "qrencode -t ansiutf8 < /etc/wireguard/clients/iphone.conf"
 ## Diagnostics & Maintenance
 
 ```bash
-# Validate Caddyfile with secrets loaded
-sudo bash -c 'set -a; source /etc/caddy/caddy.env; /usr/local/bin/caddy validate --config /etc/caddy/Caddyfile'
+# Validate Caddyfile with secrets loaded (as root)
+su -c 'set -a; source /etc/caddy/caddy.env; /usr/local/bin/caddy validate --config /etc/caddy/Caddyfile'
 
 # Watch Caddy cert issuance & proxy logs / test Jellyfin locally
 journalctl -u caddy.service -f
 curl -I --resolve jf.fuckoleary.duckdns.org:443:127.0.0.1 https://jf.fuckoleary.duckdns.org
 
 # Check WireGuard handshakes, firewalld zone, and split-horizon DNS
-sudo wg show
-sudo firewall-cmd --zone=wireguard --list-all
+su -c 'wg show && firewall-cmd --zone=wireguard --list-all'
 dig @10.66.66.1 jf.fuckoleary.duckdns.org +short   # expects 10.66.66.1
 
 # Re-display a peer's QR code / upgrade custom Caddy binary via Ansible
@@ -134,4 +133,4 @@ ansible-playbook playbooks/edge.yml -K --ask-vault-pass --tags caddy -e caddy_up
 
 ## Notes
 - **Jellyfin client IP logging:** In Jellyfin **Dashboard → Networking → Known proxies**, add `127.0.0.1` so Jellyfin logs real WireGuard IPs (`10.66.66.x`) instead of `127.0.0.1`.
-- **Home Wi-Fi with WireGuard OFF:** Direct LAN access (`http://<server-ip>:8096`) works as-is. To also use `https://jf.fuckoleary.duckdns.org` on LAN without WireGuard, add a local DNS override on your router (or Pi-hole) pointing `*.fuckoleary.duckdns.org` → `<server-lan-ip>`.
+- **Home Wi-Fi with WireGuard OFF:** Direct LAN access (`http://<server-ip>:8096`) works as-is. To also use `https://jf.fuckoleary.duckdns.org` on LAN without WireGuard, add a local DNS override on the LAN router (or Pi-hole) pointing `*.fuckoleary.duckdns.org` → `<server-lan-ip>`.

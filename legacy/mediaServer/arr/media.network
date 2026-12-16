@@ -1,9 +1,0 @@
-[Unit]
-Description=Media Automation Stack Bridge Network
-
-[Network]
-Driver=bridge
-NetworkName=media
-
-[Install]
-WantedBy=default.target

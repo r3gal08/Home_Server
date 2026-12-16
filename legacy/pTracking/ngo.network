@@ -1,9 +1,0 @@
-[Unit]
-Description=Nightlio (ngo) Bridge Network
-
-[Network]
-Driver=bridge
-NetworkName=ngo
-
-[Install]
-WantedBy=default.target

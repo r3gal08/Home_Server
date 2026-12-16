@@ -1,8 +1,0 @@
-[Unit]
-Description=Radarr Configuration Volume
-
-[Volume]
-VolumeName=rarr-config
-
-[Install]
-WantedBy=default.target

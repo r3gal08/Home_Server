@@ -18,9 +18,9 @@ flowchart LR
 
     Internet["Internet / Torrent Peers"]
     Mullvad["Mullvad VPN Server"]
-    You["Your Browser"]
+    Browser["LAN Browser"]
 
-    You -->|"WebUI :8080"| FW --> GluetunNS
+    Browser -->|"WebUI :8080"| FW --> GluetunNS
     Arr -->|"Internal API :8080"| GluetunNS
     G -->|"WireGuard Tunnel<br/>(encrypted)"| Mullvad -->|"Exit traffic"| Internet
 ```
@@ -38,7 +38,8 @@ Meanwhile, the \*arr apps (`parr`, `rarr`, `sarr`) sit outside the VPN on `media
 | [`glt.container.j2`](../ansible/roles/media_vpn/templates/glt.container.j2) | VPN gateway container (Mullvad WireGuard), attached to `media.network` |
 | [`qbt.container.j2`](../ansible/roles/media_vpn/templates/qbt.container.j2) | Headless torrent client (`Network=container:glt`), mounts `/mnt/storage/media:/media:z` |
 | [`qbt-data.volume`](../ansible/roles/media_vpn/files/qbt-data.volume) | Persistent named volume for qBittorrent settings & resume data |
-| [`media_vpn/tasks/main.yml`](../ansible/roles/media_vpn/tasks/main.yml) | Ansible role tasks (deploys to `/etc/containers/systemd/users/`) |
+| [`glt.env.j2`](../ansible/roles/media_vpn/templates/glt.env.j2) | Renders `/etc/containers/systemd/users/glt.env` (`root:admin`, `0640`) from Ansible Vault |
+| [`media_vpn/tasks/main.yml`](../ansible/roles/media_vpn/tasks/main.yml) | Ansible role tasks (kernel modules, firewalld, and Quadlet deployment) |
 
 ---
 
@@ -80,14 +81,14 @@ Network=container:glt      # ← shares Gluetun's network, NO ports here
 ```
 
 Because `qbt` sets `Network=container:glt`, it has no separate IP address or interfaces—when qBittorrent binds `:8080`, it binds inside `glt`'s network namespace:
-- `PublishPort=8080:8080` exposes the WebUI to your host/LAN.
+- `PublishPort=8080:8080` exposes the WebUI to the host/LAN.
 - `Network=media.network` + `FIREWALL_INPUT_PORTS=8080` allows `rarr` and `sarr` to send torrents to `http://glt:8080` over the internal Podman bridge without exposing torrent traffic outside the VPN.
 
 ---
 
 ## Mullvad WireGuard Credentials
 
-1. Log into your [Mullvad account](https://mullvad.net/en/account) and open the [WireGuard config generator](https://mullvad.net/en/account/wireguard-config).
+1. Authenticate to the [Mullvad account portal](https://mullvad.net/en/account) and open the [WireGuard config generator](https://mullvad.net/en/account/wireguard-config).
 2. Generate a key and download a `.conf` file:
 
 ```ini
@@ -96,10 +97,10 @@ PrivateKey = aB1cD2eF3gH4iJ5kL6mN7oP8qR9sT0uV1wX2yZ3a4=    ← WIREGUARD_PRIVATE
 Address = 10.68.123.45/32                                      ← WIREGUARD_ADDRESSES
 ```
 
-3. Set `WIREGUARD_PRIVATE_KEY` and `WIREGUARD_ADDRESSES` in `/etc/containers/systemd/users/glt.env` (seeded from `glt.env.example`, or auto-migrated from an existing `glt.container` on first re-deploy).
+3. Store `vault_mullvad_wg_private_key` and `vault_mullvad_wg_addresses` in the encrypted Ansible Vault (`ansible/inventory/group_vars/all/vault.yml`), which renders `/etc/containers/systemd/users/glt.env` on deployment.
 
 > [!CAUTION]
-> `glt.env` holds your `WIREGUARD_PRIVATE_KEY` (`root:admin`, `chmod 640`) and is preserved untouched whenever you re-run `scripts/install.sh`. Do not commit a populated `glt.env` to Git.
+> On the host, `glt.env` holds `WIREGUARD_PRIVATE_KEY` (`root:admin`, `chmod 0640`) and is preserved untouched on routine playbook runs unless `-e force_env=true` is passed. Keep Mullvad keys strictly inside encrypted `vault.yml`—never commit plaintext `.env` files to Git.
 
 ---
 
@@ -122,7 +123,7 @@ flowchart TD
 
 - `glt.service` waits for host networking and `media.network`, then establishes the Mullvad tunnel.
 - `qbt.service` has `Requires=glt.service` + `After=glt.service` — it **will not start** unless `glt` is running, and **stops** if `glt` stops.
-- If you restart `glt.service`, always restart `qbt.service` too (`systemctl --user restart glt.service qbt.service`) so `qbt` attaches to the fresh network namespace.
+- Whenever `glt.service` restarts, restart `qbt.service` as well (`systemctl --user restart glt.service qbt.service`) so `qbt` attaches to the fresh network namespace.
 
 ---
 
@@ -148,7 +149,7 @@ podman logs qbt | grep -i password
 
 1. **Bind strictly to Gluetun's VPN interface *(prevents `DHT: 0 nodes` / metadata stalls)*:**
    - **Settings → Advanced → Network interface:** **`tun0`** *(prevents libtorrent from binding to `eth0` during container startup and acts as a second kill switch)*.
-   - **Settings → Advanced → Optional IP address to bind to:** **`All IPv4 addresses`** *(avoid hardcoding the `10.x.x.x` IP so it keeps working if you ever rotate your Mullvad key)*.
+   - **Settings → Advanced → Optional IP address to bind to:** **`All IPv4 addresses`** *(avoid hardcoding the `10.x.x.x` IP so binding survives Mullvad key rotation)*.
 
 2. **Connection & BitTorrent Protocol:**
    - **Settings → Connection → Proxy Server → Type:** **`None`**
@@ -165,7 +166,7 @@ podman logs qbt | grep -i password
 
 ## Verifying the VPN Is Working
 
-From inside the `qbt` container, check your public IP:
+From inside the `qbt` container, check the egress public IP:
 
 ```bash
 podman exec qbt curl -s https://am.i.mullvad.net/connected
