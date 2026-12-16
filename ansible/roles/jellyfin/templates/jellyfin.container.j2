@@ -14,6 +14,7 @@
 Description=Jellyfin Media Server
 After=network-online.target
 Wants=network-online.target
+AssertPathExists={{ media_dir }}
 
 [Container]
 Image=docker.io/jellyfin/jellyfin:latest

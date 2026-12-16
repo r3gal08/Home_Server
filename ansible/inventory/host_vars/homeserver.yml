@@ -1,6 +1,13 @@
 ---
 # Host-specific configuration for `homeserver` (Rocky Linux)
 
+# ---- Host-Specific Persistent Storage Mounts (/etc/fstab) ----
+host_mounts:
+  - path: "/mnt/storage"
+    src: "UUID=6a3b15fd-64d2-4010-8bde-6dd104adc203"
+    fstype: "xfs"
+    opts: "defaults,nofail,noatime"
+
 # ---- Statically Assigned WireGuard Client Peers (10.66.66.2 .. 10.66.66.254) ----
 wireguard_peers:
   - name: "phone"

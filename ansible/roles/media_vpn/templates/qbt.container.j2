@@ -19,6 +19,7 @@
 Description=qBittorrent (headless, VPN-routed via Gluetun)
 After=glt.service
 Requires=glt.service
+AssertPathExists={{ media_dir }}
 
 [Container]
 Image=lscr.io/linuxserver/qbittorrent:latest

@@ -1,0 +1,8 @@
+---
+# Optional persistent /etc/fstab block-device mounts (override in host_vars/<host>.yml)
+# Example item:
+#   - path: "/mnt/storage"
+#     src: "UUID=<blkid-uuid>"
+#     fstype: "xfs"
+#     opts: "defaults,nofail,noatime"
+host_mounts: []

@@ -12,3 +12,6 @@ dt.env
 ngo.env
 *.key
 rclone.conf
+
+# Compiled binaries
+ansible/roles/rclone/files/drivevault/drivevault

@@ -60,7 +60,7 @@ Privilege escalation uses `su` (`become_method = su` in `ansible.cfg`), so `-K` 
 | :--- | :--- | :--- |
 | `site.yml` | All groups | Full infrastructure convergence in dependency order |
 | `playbooks/bootstrap_ssh.yml` | `all` | `ssh_bootstrap` |
-| `playbooks/base.yml` | `all` | `common`, `podman_quadlet` (`base`) |
+| `playbooks/base.yml` | `all` | `common`, `configure_mount`, `podman_quadlet` (`base`) |
 | `playbooks/edge.yml` | `edge_nodes` | `wireguard`, `caddy` (`edge`) |
 | `playbooks/media.yml` | `media_nodes` | `media_common`, `media_vpn`, `media_arr`, `jellyfin` (`media`) |
 | `playbooks/elastic.yml` | `elastic_servers`, `elastic_agents` | `elastic_stack`, `elastic_agent` (`elastic`) |
@@ -123,4 +123,22 @@ ansible-playbook playbooks/apps.yml -K --ask-vault-pass --tags donetick
 2. Apply `caddy` (renders `/etc/caddy/conf.d/dt.caddy` and zero-downtime reloads Caddy; split-horizon `dnsmasq` already resolves `*.<domain>.duckdns.org` automatically):
    ```bash
    ansible-playbook playbooks/edge.yml -K --ask-vault-pass --tags caddy
+   ```
+
+### Persisting Storage Drives (`/etc/fstab`)
+1. Inspect the partition UUID and filesystem type on `homeserver` (unmounting any temporary `/mnt` test mount first):
+   ```bash
+   lsblk -no NAME,FSTYPE,SIZE,UUID,MOUNTPOINT /dev/sdb1
+   ```
+2. Configure the mount under `host_mounts` in `inventory/host_vars/homeserver.yml`:
+   ```yaml
+   host_mounts:
+     - path: "/mnt/storage"
+       src: "UUID=<sdb1-uuid>"
+       fstype: "xfs"
+       opts: "defaults,nofail,noatime"
+   ```
+3. Apply `configure_mount` (writes `/etc/fstab`, mounts immediately, ensures `0755` traversal permissions, and applies SELinux labels):
+   ```bash
+   ansible-playbook playbooks/base.yml -K --ask-vault-pass --tags configure_mount
    ```

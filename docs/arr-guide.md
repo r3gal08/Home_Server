@@ -44,7 +44,7 @@ Per official **Servarr** and **TRaSH Guides** recommendations, only the torrent 
 ## Unified Directory Layout (Zero-Copy Hardlinks)
 
 ```text
-/home/admin/media/
+/mnt/storage/media/
 ├── downloads/           ← qBittorrent saves here
 │   ├── movies/          ← qBittorrent category: movies
 │   └── tv/              ← qBittorrent category: tv
@@ -54,7 +54,7 @@ Per official **Servarr** and **TRaSH Guides** recommendations, only the torrent 
 
 `qbt`, `rarr`, and `sarr` all mount the exact same volume:
 ```ini
-Volume=/home/admin/media:/media:z
+Volume=/mnt/storage/media:/media:z
 ```
 Because source (`/media/downloads/...`) and destination (`/media/movies/...` or `/media/tv/...`) live on the same mount point inside the container, Radarr and Sonarr create **hardlinks** instead of copying files:
 - Instant imports (even for 50 GB remuxes)
@@ -143,6 +143,6 @@ Expected: `You are not connected to Mullvad. Your IP address is ...`
 
 ### 3. Confirm hardlinks are working (after your first import)
 ```bash
-ls -li /home/admin/media/downloads/movies/<torrent-folder> /home/admin/media/movies/<movie-folder>
+ls -li /mnt/storage/media/downloads/movies/<torrent-folder> /mnt/storage/media/movies/<movie-folder>
 ```
 Both files should show the **exact same inode number** (first column) and a link count of `2` (third column), proving zero extra disk space was used.

@@ -2,6 +2,22 @@
 # Ensure a container bind-mount directory exists with a persistent SELinux fcontext.
 # Expected vars: dir_path (optional: dir_owner, dir_group, dir_mode, dir_setype)
 
+- name: Verify parent host_mounts filesystem is mounted before creating {{ dir_path }}
+  ansible.builtin.command:
+    cmd: "mountpoint -q {{ item.path }}"
+  register: _parent_mount_check
+  changed_when: false
+  failed_when:
+    - not ansible_check_mode
+    - _parent_mount_check.rc != 0
+  check_mode: false
+  loop: "{{ host_mounts | default([]) }}"
+  loop_control:
+    label: "{{ item.path }}"
+  when:
+    - (item.state | default('mounted')) == 'mounted'
+    - dir_path is match('^' ~ (item.path | regex_escape) ~ '(/|$)')
+
 - name: Ensure {{ dir_path }} exists
   ansible.builtin.file:
     path: "{{ dir_path }}"

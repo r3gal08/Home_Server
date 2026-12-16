@@ -8,6 +8,7 @@
 Description=YouTube Downloader On-Demand & Scheduled Service
 After=network-online.target
 Wants=network-online.target
+AssertPathExists={{ yt_downloader_downloads_dir }}
 
 [Container]
 Image={{ yt_downloader_image_name }}:{{ yt_downloader_image_tag }}
