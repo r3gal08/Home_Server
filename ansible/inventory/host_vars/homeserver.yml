@@ -12,14 +12,22 @@ host_mounts:
 wireguard_peers:
   - name: "phone"
     ip: "10.66.66.2"
-  # - name: "laptop"
-  #   ip: "10.66.66.3"
+  - name: "laptop"
+    ip: "10.66.66.3"
 
 # ---- Caddy Bare-Metal Reverse Proxy Virtual Hosts ----
 # Each entry renders `/etc/caddy/conf.d/<subdomain>.caddy` -> `<subdomain>.{$DUCKDNS_DOMAIN}.duckdns.org`
 caddy_vhosts:
   - subdomain: "jf"
     upstream: "127.0.0.1:8096"
+  - subdomain: "qbt"
+    upstream: "127.0.0.1:8080"
+  - subdomain: "parr"
+    upstream: "127.0.0.1:9696"
+  - subdomain: "rarr"
+    upstream: "127.0.0.1:7878"
+  - subdomain: "sarr"
+    upstream: "127.0.0.1:8989"
 
 # ---- Elastic Fleet Server ----
 elastic_agent_fleet_server: true
