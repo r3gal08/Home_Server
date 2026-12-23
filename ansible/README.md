@@ -14,7 +14,7 @@ cd ansible
 source .venv/bin/activate
 ```
 
-*(Pass `./setup-venv.sh --upgrade` to refresh `ansible-core` and collections, or `PYTHON_BIN=python3.12 ./setup-venv.sh` to force a specific interpreter. For Rocky Linux 8 managed nodes using system Python 3.6, `setup-venv.sh` automatically prefers Python 3.10–3.12 with `ansible-core` 2.16 when available, and falls back to `ansible-core` 2.18 on Python 3.13+ control nodes.)*
+*(Because Rocky Linux 8 managed nodes use system Python 3.6 for `dnf` and SELinux bindings, `setup-venv.sh` requires Python 3.10–3.12 to install `ansible-core` 2.16. On newer Fedora/Ubuntu control nodes shipping Python 3.13+, install `python3.12` first via `sudo dnf install -y python3.12`. Pass `./setup-venv.sh --upgrade` to refresh `ansible-core` and collections.)*
 
 > **Directory Permissions Note:** Ansible ignores `ansible.cfg` if the working directory is world-writable (`0777`, common on mounted filesystems). Ensure standard directory permissions (`0755`) or explicitly export `ANSIBLE_CONFIG="$PWD/ansible.cfg"`.
 

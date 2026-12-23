@@ -24,43 +24,46 @@ elif [[ -n "${1:-}" ]]; then
     exit 1
 fi
 
-# Prefer Python 3.12/3.11/3.10 when available (supports ansible-core 2.16 for Rocky 8 Python 3.6 targets);
-# fall back to system python3 (e.g., Python 3.13 on Fedora, which requires ansible-core 2.18+).
+# Rocky Linux 8 managed nodes require ansible-core 2.16 (the final release supporting
+# target Python 3.6 / /usr/libexec/platform-python for dnf and SELinux bindings).
+# ansible-core 2.16 requires Python 3.10–3.12 on the control node.
 PYTHON_BIN="${PYTHON_BIN:-}"
 if [[ -z "${PYTHON_BIN}" ]]; then
     for candidate in python3.12 python3.11 python3.10 python3; do
         if command -v "${candidate}" >/dev/null 2>&1; then
-            PYTHON_BIN="$(command -v "${candidate}")"
-            break
+            cand_path="$(command -v "${candidate}")"
+            cand_major="$("${cand_path}" -c 'import sys; print(sys.version_info.major)')"
+            cand_minor="$("${cand_path}" -c 'import sys; print(sys.version_info.minor)')"
+            if (( cand_major == 3 && cand_minor >= 10 && cand_minor <= 12 )); then
+                PYTHON_BIN="${cand_path}"
+                break
+            fi
         fi
     done
 fi
 
 if [[ -z "${PYTHON_BIN}" ]]; then
-    echo "ERROR: No python3 interpreter found in PATH." >&2
+    SYS_PY="$(python3 --version 2>/dev/null || echo 'none')"
+    cat >&2 <<EOF
+ERROR: Python 3.10–3.12 is required on the control node (found: ${SYS_PY}).
+
+Why: Rocky Linux 8 managed nodes use Python 3.6 (/usr/libexec/platform-python) for dnf
+and SELinux bindings, which requires ansible-core 2.16 (incompatible with Python 3.13+).
+
+Install Python 3.12 and re-run:
+  Fedora / RHEL / Rocky:  sudo dnf install -y python3.12
+  Ubuntu / Debian:        sudo apt install -y python3.12 python3.12-venv
+EOF
     exit 1
 fi
 
 PY_VER="$("${PYTHON_BIN}" -c 'import sys; print(f"{sys.version_info.major}.{sys.version_info.minor}")')"
-PY_MINOR="$("${PYTHON_BIN}" -c 'import sys; print(sys.version_info.minor)')"
-
-if (( PY_MINOR >= 13 )); then
-    ANSIBLE_CORE_SPEC="${ANSIBLE_CORE_SPEC:-ansible-core>=2.18,<2.19}"
-    echo "==> Detected Python ${PY_VER} (${PYTHON_BIN}); using ${ANSIBLE_CORE_SPEC}"
-else
-    ANSIBLE_CORE_SPEC="${ANSIBLE_CORE_SPEC:-ansible-core>=2.16,<2.17}"
-    echo "==> Detected Python ${PY_VER} (${PYTHON_BIN}); using ${ANSIBLE_CORE_SPEC}"
-fi
+ANSIBLE_CORE_SPEC="${ANSIBLE_CORE_SPEC:-ansible-core>=2.16,<2.17}"
+echo "==> Using Python ${PY_VER} (${PYTHON_BIN}) with ${ANSIBLE_CORE_SPEC}"
 
 # Verify non-Python control-node CLI prerequisites
-MISSING_TOOLS=()
-for tool in ssh git; do
-    if ! command -v "${tool}" >/dev/null 2>&1; then
-        MISSING_TOOLS+=("${tool}")
-    fi
-done
-if (( ${#MISSING_TOOLS[@]} > 0 )); then
-    echo "WARNING: Missing recommended control-node tools in PATH: ${MISSING_TOOLS[*]}" >&2
+if ! command -v ssh >/dev/null 2>&1; then
+    echo "WARNING: 'ssh' not found in PATH." >&2
 fi
 
 # Create virtual environment if missing
