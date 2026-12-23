@@ -24,6 +24,9 @@ Environment=TZ={{ timezone }}
 Environment=GF_USERS_ALLOW_SIGN_UP=false
 Environment=GF_ANALYTICS_REPORTING_ENABLED=false
 Environment=GF_ANALYTICS_CHECK_FOR_UPDATES=false
+# Prevent Grafana from attempting to overwrite read-only bundled plugins or auto-downloading unused Drilldown apps
+Environment=GF_PLUGINS_PREINSTALL_AUTO_UPDATE=false
+Environment=GF_PLUGINS_PREINSTALL_DISABLED=true
 
 # ---- Network & Ports ----
 Network=monitoring.network
@@ -31,7 +34,9 @@ PublishPort={{ grafana_port }}:3000
 
 # ---- Volumes ----
 Volume=grf-data.volume:/var/lib/grafana
-Volume={{ quadlet_dir }}/grf/provisioning:/etc/grafana/provisioning:ro,z
+# Mount only managed provisioning subdirectories so Grafana's default plugins/ and alerting/ dirs stay intact
+Volume={{ quadlet_dir }}/grf/provisioning/datasources:/etc/grafana/provisioning/datasources:ro,z
+Volume={{ quadlet_dir }}/grf/provisioning/dashboards:/etc/grafana/provisioning/dashboards:ro,z
 Volume={{ quadlet_dir }}/grf/dashboards:/etc/grafana/dashboards:ro,z
 
 # ---- Resource Limits ----
