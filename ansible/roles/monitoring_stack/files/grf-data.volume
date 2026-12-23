@@ -1,0 +1,8 @@
+[Unit]
+Description=Grafana Persistent Database Volume
+
+[Volume]
+VolumeName=grf-data
+
+[Install]
+WantedBy=default.target

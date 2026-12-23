@@ -1,0 +1,161 @@
+---
+- name: Install smartmontools for JSON SMART diagnostics
+  ansible.builtin.dnf:
+    name: smartmontools
+    state: present
+
+- name: Ensure dedicated exporter system groups exist 
+  ansible.builtin.group:
+    name: "{{ item }}"
+    system: true
+    state: present
+  loop:
+    - "{{ node_exporter_group }}"
+    - "{{ smartctl_exporter_group }}"
+
+- name: Ensure unprivileged node_exporter system user exists
+  ansible.builtin.user:
+    name: "{{ node_exporter_user }}"
+    group: "{{ node_exporter_group }}"
+    system: true
+    shell: /sbin/nologin
+    home: /nonexistent
+    create_home: false
+    state: present
+
+- name: Ensure unprivileged smartctl_exporter system user exists with disk group membership
+  ansible.builtin.user:
+    name: "{{ smartctl_exporter_user }}"
+    group: "{{ smartctl_exporter_group }}"
+    groups: disk
+    append: true
+    system: true
+    shell: /sbin/nologin
+    home: /nonexistent
+    create_home: false
+    state: present
+
+- name: Ensure node_exporter textfile collector directory tree exists
+  ansible.builtin.file:
+    path: "{{ item.path }}"
+    state: directory
+    owner: root
+    group: "{{ item.group }}"
+    mode: "{{ item.mode }}"
+  loop:
+    - path: "{{ node_exporter_textfile_dir | dirname }}"
+      group: root
+      mode: "0755"
+    - path: "{{ node_exporter_textfile_dir }}"
+      group: "{{ podman_group | default('admin') }}"
+      mode: "0775"
+
+- name: Check if node_exporter binary exists
+  ansible.builtin.stat:
+    path: "{{ node_exporter_bin }}"
+  register: _node_exporter_bin
+
+- name: Download and extract node_exporter binary
+  ansible.builtin.unarchive:
+    src: "https://github.com/prometheus/node_exporter/releases/download/v{{ node_exporter_version }}/node_exporter-{{ node_exporter_version }}.linux-{{ monitoring_arch_map[ansible_facts.architecture] }}.tar.gz"
+    dest: "{{ node_exporter_bin | dirname }}"
+    remote_src: true
+    extra_opts:
+      - "--strip-components=1"
+      - "--wildcards"
+      - "*/node_exporter"
+    owner: root
+    group: root
+    mode: "0755"
+  register: _node_exporter_dl
+  when: (not _node_exporter_bin.stat.exists) or (monitoring_upgrade_binaries | bool)
+  notify: Restart node_exporter
+
+- name: Register persistent bin_t SELinux fcontext on node_exporter binary
+  community.general.sefcontext:
+    target: "{{ node_exporter_bin }}"
+    setype: bin_t
+    state: present
+  register: _node_exporter_sefcontext
+  when: ansible_facts.selinux.status == "enabled"
+
+- name: Apply SELinux label to node_exporter binary
+  ansible.builtin.command:
+    cmd: "restorecon -iv {{ node_exporter_bin }}"
+  register: _node_exporter_restorecon
+  changed_when: _node_exporter_restorecon.stdout | length > 0
+  when:
+    - not ansible_check_mode
+    - ansible_facts.selinux.status == "enabled"
+    - (_node_exporter_sefcontext.changed | default(false)) or (_node_exporter_dl.changed | default(false))
+
+- name: Check if smartctl_exporter binary exists
+  ansible.builtin.stat:
+    path: "{{ smartctl_exporter_bin }}"
+  register: _smartctl_exporter_bin
+
+- name: Download and extract smartctl_exporter binary
+  ansible.builtin.unarchive:
+    src: "https://github.com/prometheus-community/smartctl_exporter/releases/download/v{{ smartctl_exporter_version }}/smartctl_exporter-{{ smartctl_exporter_version }}.linux-{{ monitoring_arch_map[ansible_facts.architecture] }}.tar.gz"
+    dest: "{{ smartctl_exporter_bin | dirname }}"
+    remote_src: true
+    extra_opts:
+      - "--strip-components=1"
+      - "--wildcards"
+      - "*/smartctl_exporter"
+    owner: root
+    group: root
+    mode: "0755"
+  register: _smartctl_exporter_dl
+  when: (not _smartctl_exporter_bin.stat.exists) or (monitoring_upgrade_binaries | bool)
+  notify: Restart smartctl_exporter
+
+- name: Register persistent bin_t SELinux fcontext on smartctl_exporter binary
+  community.general.sefcontext:
+    target: "{{ smartctl_exporter_bin }}"
+    setype: bin_t
+    state: present
+  register: _smartctl_exporter_sefcontext
+  when: ansible_facts.selinux.status == "enabled"
+
+- name: Apply SELinux label to smartctl_exporter binary
+  ansible.builtin.command:
+    cmd: "restorecon -iv {{ smartctl_exporter_bin }}"
+  register: _smartctl_exporter_restorecon
+  changed_when: _smartctl_exporter_restorecon.stdout | length > 0
+  when:
+    - not ansible_check_mode
+    - ansible_facts.selinux.status == "enabled"
+    - (_smartctl_exporter_sefcontext.changed | default(false)) or (_smartctl_exporter_dl.changed | default(false))
+
+- name: Deploy node_exporter systemd unit
+  ansible.builtin.template:
+    src: node_exporter.service.j2
+    dest: /etc/systemd/system/node_exporter.service
+    owner: root
+    group: root
+    mode: "0644"
+  notify: Restart node_exporter
+
+- name: Deploy smartctl_exporter systemd unit
+  ansible.builtin.template:
+    src: smartctl_exporter.service.j2
+    dest: /etc/systemd/system/smartctl_exporter.service
+    owner: root
+    group: root
+    mode: "0644"
+  notify: Restart smartctl_exporter
+
+- name: Flush pending systemd handlers before ensuring exporters are running
+  ansible.builtin.meta: flush_handlers
+
+- name: Ensure node_exporter and smartctl_exporter services are enabled and active
+  ansible.builtin.systemd_service:
+    name: "{{ item }}"
+    daemon_reload: true
+    enabled: true
+    state: started
+  loop:
+    - node_exporter.service
+    - smartctl_exporter.service
+  when: not ansible_check_mode

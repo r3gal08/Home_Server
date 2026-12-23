@@ -1,0 +1,9 @@
+[Unit]
+Description=Prometheus and Grafana Monitoring Bridge Network
+
+[Network]
+Driver=bridge
+NetworkName=monitoring
+
+[Install]
+WantedBy=default.target

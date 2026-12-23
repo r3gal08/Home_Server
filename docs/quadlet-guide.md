@@ -49,7 +49,7 @@ The [`podman_quadlet`](../ansible/roles/podman_quadlet/tasks/main.yml) foundatio
 
 | Pattern | Quadlet Directive | Roles Using It | Why This Topology Is Chosen |
 | :--- | :--- | :--- | :--- |
-| **Isolated Bridge** | `Network=elastic.network`<br/>`Network=media.network`<br/>`Network=ngo.network` | `elastic_stack`, `media_arr`, `media_vpn`, `nightlio` | Groups related services onto a private subnet with container-name DNS (`http://es01:9200`, `http://parr:9696`, `http://ngo-api:8000`) while isolating unrelated apps. |
+| **Isolated Bridge** | `Network=elastic.network`<br/>`Network=media.network`<br/>`Network=monitoring.network`<br/>`Network=ngo.network` | `elastic_stack`, `media_arr`, `media_vpn`, `monitoring_stack`, `nightlio` | Groups related services onto a private subnet with container-name DNS (`http://es01:9200`, `http://parr:9696`, `http://prm:9090`, `http://ngo-api:8000`) while isolating unrelated apps. |
 | **Shared Container Namespace** | `Network=container:glt` | `media_vpn` ([`qbt.container.j2`](../ansible/roles/media_vpn/templates/qbt.container.j2)) | Attaches qBittorrent directly into Gluetun's network stack so all egress traffic is subject to Gluetun's kernel `iptables` VPN kill switch (see [`vpn-guide.md`](vpn-guide.md)). |
 | **Host Networking** | `Network=host` | `jellyfin` ([`jellyfin.container.j2`](../ansible/roles/jellyfin/templates/jellyfin.container.j2)) | Avoids bridge NAT so local DLNA/SSDP multicast discovery (`1900/udp`, `7359/udp`) works reliably across LAN devices. |
 | **Default Pasta / Slirp4netns** | *(omitted)* + `PublishPort=` | `donetick`, `minecraft`, `yt_downloader` | Standalone single-container workloads that only expose one host port and need no east-west container DNS. |
@@ -63,7 +63,7 @@ The [`podman_quadlet`](../ansible/roles/podman_quadlet/tasks/main.yml) foundatio
 - **Large media and download trees** on `/mnt/storage` use host bind mounts with `AssertPathExists=` in `[Unit]` and a pre-flight `mountpoint -q` check in [`selinux_dir.yml`](../ansible/roles/podman_quadlet/tasks/selinux_dir.yml) so containers refuse to start or create directories on the OS root disk if `/mnt/storage` is unmounted.
 
 ### SELinux Contexts (`container_file_t`, `:z`, `:Z`)
-Rocky Linux runs with **SELinux Enforcing**:
+Rocky Linux runs with **SELinux Enforcing** (see [`security-guide.md`](security-guide.md) for a full breakdown of SELinux type enforcement, MCS container isolation, and host daemon hardening):
 - Host directories created via [`podman_quadlet/tasks/selinux_dir.yml`](../ansible/roles/podman_quadlet/tasks/selinux_dir.yml) receive persistent `container_file_t` policy rules (`sefcontext` + `restorecon`).
 - Multi-container shared mounts (such as `/mnt/storage/media:/media:z` across `qbt`, `rarr`, `sarr`, and `:ro,z` on `jf`) use lowercase `:z` (shared MCS label), while single-container exclusive mounts (such as `/fleet-certs:Z`) use uppercase `:Z` (private MCS label).
 
@@ -141,7 +141,7 @@ Run these commands on `homeserver` as `admin`:
 systemctl --user daemon-reload
 
 # Check status or follow logs for any Quadlet-backed service
-systemctl --user list-units 'elastic-*' 'jellyfin*' 'glt*' 'qbt*' 'parr*' 'rarr*' 'sarr*'
+systemctl --user list-units 'elastic-*' 'prm*' 'grf*' 'jellyfin*' 'glt*' 'qbt*' 'parr*' 'rarr*' 'sarr*'
 systemctl --user status jellyfin.service
 journalctl --user -u elastic-es01.service -f
 

@@ -1,0 +1,113 @@
+---
+- name: Verify vault_grf_admin_password is configured in Vault
+  ansible.builtin.assert:
+    that:
+      - vault_grf_admin_password is defined
+      - vault_grf_admin_password | string | trim | length >= 6
+    fail_msg: "vault_grf_admin_password (min 6 chars) must be set in inventory/group_vars/all/vault.yml."
+
+- name: Ensure Prometheus and Grafana config directories exist with SELinux container context
+  ansible.builtin.include_role:
+    name: podman_quadlet
+    tasks_from: selinux_dir.yml
+  vars:
+    dir_path: "{{ item }}"
+    dir_mode: "0755"
+  loop:
+    - "{{ quadlet_dir }}/prm"
+    - "{{ quadlet_dir }}/grf"
+    - "{{ quadlet_dir }}/grf/provisioning"
+    - "{{ quadlet_dir }}/grf/provisioning/datasources"
+    - "{{ quadlet_dir }}/grf/provisioning/dashboards"
+    - "{{ quadlet_dir }}/grf/dashboards"
+
+- name: Deploy Prometheus scrape configuration
+  ansible.builtin.template:
+    src: prometheus.yml.j2
+    dest: "{{ quadlet_dir }}/prm/prometheus.yml"
+    owner: "{{ podman_user }}"
+    group: "{{ podman_group }}"
+    mode: "0644"
+    setype: container_file_t
+  notify: Restart monitoring_stack
+
+- name: Deploy Grafana declarative datasource and dashboard providers
+  ansible.builtin.copy:
+    src: "provisioning/{{ item }}"
+    dest: "{{ quadlet_dir }}/grf/provisioning/{{ item }}"
+    owner: "{{ podman_user }}"
+    group: "{{ podman_group }}"
+    mode: "0644"
+    setype: container_file_t
+  loop:
+    - datasources/prm.yml
+    - dashboards/dashboards.yml
+  notify: Restart monitoring_stack
+
+- name: Deploy provisioned Grafana JSON dashboards
+  ansible.builtin.copy:
+    src: "dashboards/{{ item }}"
+    dest: "{{ quadlet_dir }}/grf/dashboards/{{ item }}"
+    owner: "{{ podman_user }}"
+    group: "{{ podman_group }}"
+    mode: "0644"
+    setype: container_file_t
+  loop:
+    - homeserver-overview.json
+    - homeserver-storage-smart.json
+
+- name: Deploy Grafana secrets (grf.env)
+  ansible.builtin.template:
+    src: grf.env.j2
+    dest: "{{ quadlet_dir }}/grf.env"
+    owner: root
+    group: "{{ podman_group }}"
+    mode: "0640"
+    force: "{{ force_env | bool }}"
+  no_log: true
+  notify: Restart monitoring_stack
+
+- name: Deploy monitoring network and volume Quadlets
+  ansible.builtin.copy:
+    src: "{{ item }}"
+    dest: "{{ quadlet_dir }}/{{ item }}"
+    owner: root
+    group: "{{ podman_group }}"
+    mode: "0640"
+  loop:
+    - monitoring.network
+    - prm-data.volume
+    - grf-data.volume
+  notify: Restart monitoring_stack
+
+- name: Deploy Prometheus and Grafana container Quadlets
+  ansible.builtin.template:
+    src: "{{ item }}.j2"
+    dest: "{{ quadlet_dir }}/{{ item }}"
+    owner: root
+    group: "{{ podman_group }}"
+    mode: "0640"
+  loop:
+    - prm.container
+    - grf.container
+  notify: Restart monitoring_stack
+
+- name: Open Grafana WebUI port in firewalld for local LAN access
+  ansible.posix.firewalld:
+    port: "{{ grafana_port }}/tcp"
+    permanent: true
+    immediate: true
+    state: enabled
+
+- name: Flush pending systemd reloads before starting monitoring stack
+  ansible.builtin.meta: flush_handlers
+
+# Starting grf.service transitively starts prm.service first and waits for prm Notify=healthy
+- name: Ensure Prometheus and Grafana services are started
+  ansible.builtin.systemd_service:
+    name: grf.service
+    scope: user
+    state: started
+  become: false
+  environment: "{{ podman_user_bus_env }}"
+  when: not ansible_check_mode

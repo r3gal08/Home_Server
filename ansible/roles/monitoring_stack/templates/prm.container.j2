@@ -1,0 +1,50 @@
+#
+# Prometheus TSDB server container (`prm`).
+#
+# Notes:
+#   - Zero published host ports: Grafana (`grf`) queries http://prm:9090 directly over `monitoring.network`.
+#   - Storage: Persisted on the OS SSD inside `prm-data.volume` (kept off `/mnt/storage`).
+#   - Retention: Effectively indefinite time window (`{{ prometheus_retention_time }}`) guarded by a
+#     `{{ prometheus_retention_size }}` disk cap, with `--web.enable-admin-api` enabled for manual
+#     pruning via `podman exec prm wget --post-data='' -O- 'http://127.0.0.1:9090/api/v1/admin/tsdb/...'`.
+#   - Notify=healthy delays systemd READY=1 until Prometheus's HTTP API passes its health check,
+#     guaranteeing `prm` is ready before `grf` starts.
+#
+
+[Unit]
+Description=Prometheus Metrics & TSDB Server
+After=network-online.target
+Wants=network-online.target
+
+[Container]
+Image={{ prometheus_image }}
+ContainerName=prm
+
+# ---- Network (Internal Bridge Only — No PublishPort) ----
+Network=monitoring.network
+
+# ---- Volumes ----
+Volume={{ quadlet_dir }}/prm/prometheus.yml:/etc/prometheus/prometheus.yml:ro,z
+Volume=prm-data.volume:/prometheus
+
+# ---- Runtime Flags ----
+Exec=--config.file=/etc/prometheus/prometheus.yml --storage.tsdb.path=/prometheus --storage.tsdb.retention.time={{ prometheus_retention_time }} --storage.tsdb.retention.size={{ prometheus_retention_size }} --web.enable-lifecycle --web.enable-admin-api
+
+# ---- Resource Limits ----
+PodmanArgs=--memory {{ prometheus_memory }}
+
+# ---- Health Check & Readiness Notification ----
+HealthCmd=wget --no-verbose --tries=1 --spider http://127.0.0.1:9090/-/healthy || exit 1
+HealthInterval=15s
+HealthTimeout=5s
+HealthRetries=10
+HealthStartPeriod=15s
+Notify=healthy
+
+[Service]
+Restart=on-failure
+RestartSec=10s
+TimeoutStartSec=300
+
+[Install]
+WantedBy=default.target

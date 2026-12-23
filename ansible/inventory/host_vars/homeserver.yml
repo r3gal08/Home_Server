@@ -28,6 +28,10 @@ caddy_vhosts:
     upstream: "127.0.0.1:7878"
   - subdomain: "sarr"
     upstream: "127.0.0.1:8989"
+  - subdomain: "kb"
+    upstream: "127.0.0.1:5601"
+  - subdomain: "grf"
+    upstream: "127.0.0.1:3000"
 
 # ---- Elastic Fleet Server ----
 elastic_agent_fleet_server: true

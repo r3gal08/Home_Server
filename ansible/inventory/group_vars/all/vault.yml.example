@@ -27,6 +27,9 @@ vault_kibana_password: "replace-with-strong-kibana-system-password"
 vault_fleet_server_service_token: ""
 vault_elastic_agent_enrollment_token: ""
 
+# ---- Monitoring Stack / Grafana (/etc/containers/systemd/users/grf.env) ----
+vault_grf_admin_password: "replace-with-strong-grafana-admin-password"
+
 # ---- Donetick (/etc/containers/systemd/users/dt.env) ----
 vault_dt_jwt_secret: "replace-with-random-hex-secret"
 

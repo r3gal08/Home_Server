@@ -1,0 +1,22 @@
+---
+# ---- Prometheus (`prm`) Rootless Quadlet Defaults ----
+prometheus_image: "quay.io/prometheus/prometheus:latest"
+prometheus_memory: "512m"
+
+# Effectively indefinite time retention (Prometheus defaults to 15d if omitted and treats 0 as invalid),
+# paired with a size ceiling on the OS SSD rootless volume (`prm-data.volume`) as a safety circuit breaker.
+prometheus_retention_time: "100y"
+prometheus_retention_size: "10GB"
+prometheus_scrape_interval: "15s"
+prometheus_evaluation_interval: "15s"
+prometheus_smartctl_scrape_interval: "5m"
+prometheus_smartctl_scrape_timeout: "30s"
+
+node_exporter_port: 9100
+smartctl_exporter_port: 9633
+
+# ---- Grafana (`grf`) Rootless Quadlet Defaults ----
+grafana_image: "docker.io/grafana/grafana-oss:latest"
+grafana_port: 3000
+grafana_memory: "512m"
+grafana_admin_user: "admin"

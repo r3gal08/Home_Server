@@ -4,7 +4,7 @@
 
 - name: Verify parent host_mounts filesystem is mounted before creating {{ dir_path }}
   ansible.builtin.command:
-    cmd: "mountpoint -q {{ item.path }}"
+    cmd: "mountpoint -q {{ _host_mount.path }}"
   register: _parent_mount_check
   changed_when: false
   failed_when:
@@ -13,10 +13,11 @@
   check_mode: false
   loop: "{{ host_mounts | default([]) }}"
   loop_control:
-    label: "{{ item.path }}"
+    loop_var: _host_mount
+    label: "{{ _host_mount.path }}"
   when:
-    - (item.state | default('mounted')) == 'mounted'
-    - dir_path is match('^' ~ (item.path | regex_escape) ~ '(/|$)')
+    - (_host_mount.state | default('mounted')) == 'mounted'
+    - dir_path is match('^' ~ (_host_mount.path | regex_escape) ~ '(/|$)')
 
 - name: Ensure {{ dir_path }} exists
   ansible.builtin.file:

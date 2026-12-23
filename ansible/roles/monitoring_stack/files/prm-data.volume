@@ -1,0 +1,8 @@
+[Unit]
+Description=Prometheus TSDB Persistent Data Volume
+
+[Volume]
+VolumeName=prm-data
+
+[Install]
+WantedBy=default.target

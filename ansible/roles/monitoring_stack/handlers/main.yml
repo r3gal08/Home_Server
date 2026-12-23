@@ -1,0 +1,13 @@
+---
+- name: Restart monitoring_stack
+  ansible.builtin.systemd_service:
+    name: "{{ item }}"
+    scope: user
+    daemon_reload: true
+    state: restarted
+  become: false
+  environment: "{{ podman_user_bus_env }}"
+  loop:
+    - prm.service
+    - grf.service
+  when: not ansible_check_mode

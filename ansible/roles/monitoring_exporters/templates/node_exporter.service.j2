@@ -1,0 +1,47 @@
+#
+# Prometheus Node Exporter (bare-metal host metrics).
+#
+# Bound strictly to {{ node_exporter_listen_ip }}:{{ node_exporter_port }}
+# Port {{ node_exporter_port }} is intentionally left closed in firewalld: rootless Podman (`prm`)
+# scrapes this endpoint locally over the kernel `lo` routing table while LAN hosts remain blocked.
+#
+
+[Unit]
+Description=Prometheus Node Exporter {{ node_exporter_version }}
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User={{ node_exporter_user }}
+Group={{ node_exporter_group }}
+
+ExecStart={{ node_exporter_bin }} \
+  --web.listen-address={{ node_exporter_listen_ip }}:{{ node_exporter_port }} \
+  --collector.disable-defaults \
+{% for collector in node_exporter_collectors %}
+  --collector.{{ collector }} \
+{% endfor %}
+{% if 'filesystem' in node_exporter_collectors %}
+  --collector.filesystem.mount-points-exclude="{{ node_exporter_fs_mount_exclude | replace('$', '$$') }}" \
+  --collector.filesystem.fs-types-exclude="{{ node_exporter_fs_types_exclude | replace('$', '$$') }}" \
+{% endif %}
+{% if 'netdev' in node_exporter_collectors %}
+  --collector.netdev.device-exclude="{{ node_exporter_netdev_exclude | replace('$', '$$') }}" \
+{% endif %}
+{% if 'textfile' in node_exporter_collectors %}
+  --collector.textfile.directory="{{ node_exporter_textfile_dir }}" \
+{% endif %}
+  --log.level=info
+
+# Filesystem sandboxing (read-only OS tree, /home hidden, isolated /tmp mount namespace)
+ProtectSystem=strict
+ProtectHome=read-only
+PrivateTmp=yes
+
+# 10s backoff (safer than upstream's 100ms, which quickly trips systemd's StartLimitBurst)
+Restart=on-failure
+RestartSec=10s
+
+[Install]
+WantedBy=multi-user.target

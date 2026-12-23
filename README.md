@@ -6,6 +6,7 @@
 [![WireGuard](https://img.shields.io/badge/VPN-WireGuard-88171A?logo=wireguard&logoColor=white)](https://www.wireguard.com/)
 [![Caddy](https://img.shields.io/badge/Proxy-Caddy%20DNS--01-1F88C0?logo=caddy&logoColor=white)](https://caddyserver.com/)
 [![Elastic](https://img.shields.io/badge/Observability-Elastic%20Stack-005571?logo=elastic&logoColor=white)](https://www.elastic.co/)
+[![Grafana](https://img.shields.io/badge/Metrics-Prometheus%20%2B%20Grafana-F46800?logo=grafana&logoColor=white)](https://grafana.com/)
 [![Go](https://img.shields.io/badge/CLI-Go%20(driveVault)-00ADD8?logo=go&logoColor=white)](ansible/roles/rclone/files/drivevault/main.go)
 
 Production-style **Infrastructure as Code (IaC)** for a self-hosted Rocky Linux bare-metal server. Built around **multiple idempotent Ansible roles** that provision rootless Podman Quadlets, zero-exposure edge networking, full-stack Elastic observability, an automated media pipeline behind a VPN kill-switch, and custom Go tooling.
@@ -17,7 +18,7 @@ Production-style **Infrastructure as Code (IaC)** for a self-hosted Rocky Linux 
 ```mermaid
 flowchart LR
     subgraph Control["Control Node (Ansible + Vault)"]
-        ANS["ansible-playbook site.yml<br/>17 Roles · --check --diff"]
+        ANS["ansible-playbook site.yml<br/>19 Roles · --check --diff"]
     end
 
     subgraph Remote["Remote Client (5G / Wi-Fi)"]
@@ -35,7 +36,7 @@ flowchart LR
 
         subgraph Quadlets["Rootless Podman Quadlets (systemd --user · cgroup v2)"]
             Media["Media &amp; *arr Stack<br/>Jellyfin · Sonarr · Radarr · Prowlarr<br/>Gluetun (Mullvad Kill-Switch) · qBittorrent"]
-            Elastic["Observability Stack<br/>Elasticsearch · Kibana · Fleet / Elastic Agent"]
+            Elastic["Observability &amp; Metrics<br/>Elasticsearch · Kibana · Fleet / Elastic Agent<br/>Prometheus (prm) · Grafana (grf) · Node &amp; SMART Exporters"]
             Apps["Self-Hosted Apps &amp; Utilities<br/>Donetick · Nightlio · Minecraft"]
         end
     end
@@ -60,7 +61,7 @@ flowchart LR
   - Pre-flight **Ansible Vault guard** in the `common` role that aborts execution if `vault.yml` is ever left unencrypted on disk.
   - Least-privilege `0640` `.env` secret files, `firewalld` zone isolation, and a **Gluetun Mullvad WireGuard kill-switch** that forces torrent traffic exclusively through the VPN network namespace.
 - **Idempotent Day-2 Operations:** Full `--check --diff` dry-run support, non-destructive secret management (`force_env=false` by default so routine runs never clobber live tokens), zero-downtime `wg syncconf` peer updates and Caddy reloads, plus opt-in extra-var flags for binary/image upgrades and peer pruning.
-- **Self-Hosted Observability:** Containerized Elasticsearch and Kibana with automated internal CA/TLS certificate generation (`elastic-setup-certs`) and host-level Elastic Agent / Fleet Server enrollment.
+- **Self-Hosted Observability:** Containerized Elasticsearch and Kibana with automated internal CA/TLS certificate generation (`elastic-setup-certs`) and host-level Elastic Agent / Fleet Server enrollment, alongside a curated Prometheus (`prm`) + Grafana (`grf`) metrics stack with bare-metal `node_exporter` and `smartctl_exporter` drive health telemetry.
 - **Custom Go Encryption CLI (`driveVault`):** A statically compiled Go CLI built and deployed via Ansible for client-side `age`-encrypted Google Drive archiving backed by `rclone`—featuring per-file 256-bit random passphrases, obfuscated `<hex>.bin` remote filenames, SHA-256 verification on restore, and a local CSV ledger.
 
 ---
@@ -74,6 +75,7 @@ flowchart LR
 | **Edge Networking** | `playbooks/edge.yml` | `wireguard`, `caddy` | Inbound WireGuard (`wg0`) with QR peer provisioning, split-horizon `dnsmasq`, custom Caddy with DuckDNS DNS-01 TLS & 5-minute DDNS timer |
 | **Media Pipeline** | `playbooks/media.yml` | `media_common`, `media_vpn`, `media_arr`, `jellyfin` | Zero-copy hardlink storage layout, Gluetun Mullvad kill-switch + qBittorrent, Prowlarr/Radarr/Sonarr, and Jellyfin media server |
 | **Observability** | `playbooks/elastic.yml` | `elastic_stack`, `elastic_agent` | TLS-enabled Elasticsearch & Kibana Quadlets, automated cert/password bootstrap, and host-level Fleet Server / Elastic Agent |
+| **Metrics & SMART** | `playbooks/monitoring.yml` | `monitoring_exporters`, `monitoring_stack` | Curated host `node_exporter` & `smartctl_exporter` (SATA SSD + standby-safe HDD SMART) and rootless Prometheus (`prm`) & Grafana (`grf`) Quadlets with provisioned dashboards |
 | **Apps & Utilities** | `playbooks/apps.yml` | `donetick`, `nightlio`, `minecraft`, `yt_downloader`, `rclone` | Task tracker (Donetick), journaling app (Nightlio), modded Minecraft server, custom rootless `yt-dlp` container, and `rclone` + `driveVault` Go CLI |
 
 ---
@@ -82,13 +84,14 @@ flowchart LR
 
 ```text
 Home_Server/
-├── ansible/                           # Primary Ansible IaC (6 domain playbooks, 17 roles)
+├── ansible/                           # Primary Ansible IaC (7 domain playbooks, 19 roles)
 │   ├── README.md                      # Operator runbook (setup, Vault, playbooks, tags, day-2 ops)
 │   ├── site.yml                       # Master infrastructure playbook (full dependency-ordered convergence)
 │   ├── inventory/                     # Capability-grouped inventory, group_vars, host_vars, vault.yml.example
-│   ├── playbooks/                     # Domain playbooks (bootstrap_ssh, base, edge, media, elastic, apps)
-│   └── roles/                         # 17 modular roles (incl. Go driveVault CLI in roles/rclone/files/drivevault/)
+│   ├── playbooks/                     # Domain playbooks (bootstrap_ssh, base, edge, media, elastic, monitoring, apps)
+│   └── roles/                         # 19 modular roles (incl. Go driveVault CLI in roles/rclone/files/drivevault/)
 └── docs/                              # Architecture diagrams and operational reference guides
+    ├── security-guide.md              # SELinux Enforcing, MCS (:z/:Z), Linux capabilities, systemd sandboxing & secrets
     ├── proxy-guide.md                 # Bare-metal Caddy + WireGuard + split-horizon dnsmasq deep dive
     ├── quadlet-guide.md               # Rootless Podman Quadlet architecture, SELinux, cgroup v2 & Notify=healthy
     ├── arr-guide.md                   # *arr + Gluetun + Jellyfin zero-copy hardlink & WebUI setup
@@ -125,6 +128,7 @@ ansible-playbook site.yml -K --ask-vault-pass
 | Guide | Description |
 | :--- | :--- |
 | [Ansible Deployment Guide](ansible/README.md) | Control node setup, Vault encryption, playbook/tag matrix, and day-2 operations (`force_env`, peer management, vhosts, storage mounts) |
+| [Security Architecture & Hardening Guide](docs/security-guide.md) | SELinux Enforcing & MCS container isolation (`:z` vs `:Z`), `bin_t`/`httpd_exec_t` labels, Linux capabilities (`CAP_SYS_RAWIO`), `systemd` sandboxing, and secrets hygiene |
 | [Rootless Podman Quadlet Guide](docs/quadlet-guide.md) | System-wide rootless Quadlet architecture (`/etc/containers/systemd/users/`), cgroup v2 delegation, SELinux labels, network topologies, and `Notify=healthy` orchestration |
 | [Reverse Proxy & WireGuard Guide](docs/proxy-guide.md) | Sequence diagrams and config breakdown for stealth WireGuard + split-horizon `dnsmasq` + Caddy DNS-01 TLS |
 | [Media Automation & Jellyfin Guide](docs/arr-guide.md) | Zero-copy hardlink directory architecture, Jellyfin VAAPI setup, and post-deploy `*arr` WebUI configuration |

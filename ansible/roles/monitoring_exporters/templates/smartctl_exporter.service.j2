@@ -1,0 +1,56 @@
+#
+# Prometheus SMARTctl Exporter (bare-metal SATA SSD & HDD SMART health).
+#
+# Runs unprivileged as `{{ smartctl_exporter_user }}` (supplementary group `disk`) instead of
+# upstream's default `User=root`, and binds strictly to {{ smartctl_exporter_listen_ip }}:{{ smartctl_exporter_port }}
+# (never 0.0.0.0 or wg0, with port {{ smartctl_exporter_port }} left closed in firewalld).
+#
+# CAP_SYS_RAWIO is a specific Linux kernel capability (a slice of root's powers).
+# This allows a process to perform raw I/O operations directly on hardware/block devices
+# Smartctl needs this so it can issue SATA SAT pass-through ioctls against /dev/sd*.
+# Ordinary file permissions (disk group) alone aren't enough because the kernel blocks raw drive commands without this capability. 
+# 
+# Note: NoNewPrivileges is intentionally omitted so SELinux Enforcing on Rocky Linux permits
+# unconfined_service_t -> fsdaemon_t domain transitions when invoking /usr/sbin/smartctl.
+#
+
+
+
+[Unit]
+Description=Prometheus SMARTctl Exporter {{ smartctl_exporter_version }}
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User={{ smartctl_exporter_user }}
+Group={{ smartctl_exporter_group }}
+# Grants read/write access to /dev/sd* device nodes (owned by root:disk 0660)
+SupplementaryGroups=disk
+
+# Hard ceiling of capabilities this service and child processes can ever hold
+CapabilityBoundingSet=CAP_SYS_RAWIO
+# Actively grants/preserves CAP_SYS_RAWIO across execve() for non-root and /usr/sbin/smartctl
+AmbientCapabilities=CAP_SYS_RAWIO
+
+ExecStart={{ smartctl_exporter_bin }} \
+  --web.listen-address={{ smartctl_exporter_listen_ip }}:{{ smartctl_exporter_port }} \
+  --smartctl.path=/usr/sbin/smartctl \
+  --smartctl.interval={{ smartctl_exporter_interval }} \
+  --smartctl.powermode-check={{ smartctl_exporter_powermode_check }} \
+{% for dev in smartctl_exporter_devices %}
+  --smartctl.device="{{ dev }}" \
+{% endfor %}
+  --log.level=info
+
+# Filesystem sandboxing (read-only OS tree, /home hidden, isolated /tmp mount namespace)
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+
+# 10s backoff (safer than upstream's 100ms, which quickly trips systemd's StartLimitBurst)
+Restart=on-failure
+RestartSec=10s
+
+[Install]
+WantedBy=multi-user.target

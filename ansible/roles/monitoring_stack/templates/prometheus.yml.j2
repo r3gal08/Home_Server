@@ -1,0 +1,41 @@
+#
+# Prometheus scrape configuration (/etc/prometheus/prometheus.yml inside `prm`).
+#
+# Targets:
+#   - `prm`: Prometheus self-metrics (TSDB size, series cardinality, scrape health)
+#   - `node`: Host hardware, CPU, memory, XFS storage, and LAN/wg0 network metrics
+#   - `smartctl`: SATA SSD and HDD SMART health (5m interval to avoid waking standby HDDs)
+#
+
+global:
+  scrape_interval: {{ prometheus_scrape_interval }}
+  evaluation_interval: {{ prometheus_evaluation_interval }}
+
+scrape_configs:
+  - job_name: "prm"
+    scrape_interval: 30s
+    static_configs:
+      - targets:
+          - "127.0.0.1:9090"
+        labels:
+          instance: "{{ inventory_hostname }}"
+
+  - job_name: "node"
+    static_configs:
+{% for host in groups['monitoring_exporters'] | default([]) %}
+      - targets:
+          - "{{ hostvars[host].ansible_host }}:{{ hostvars[host].node_exporter_port | default(node_exporter_port) }}"
+        labels:
+          instance: "{{ host }}"
+{% endfor %}
+
+  - job_name: "smartctl"
+    scrape_interval: {{ prometheus_smartctl_scrape_interval }}
+    scrape_timeout: {{ prometheus_smartctl_scrape_timeout }}
+    static_configs:
+{% for host in groups['monitoring_exporters'] | default([]) %}
+      - targets:
+          - "{{ hostvars[host].ansible_host }}:{{ hostvars[host].smartctl_exporter_port | default(smartctl_exporter_port) }}"
+        labels:
+          instance: "{{ host }}"
+{% endfor %}
