@@ -52,3 +52,16 @@
     name: firewalld.service
     enabled: true
     state: started
+
+- name: Disable Wi-Fi power saving persistently via NetworkManager
+  ansible.builtin.copy:
+    dest: /etc/NetworkManager/conf.d/99-wifi-powersave-off.conf
+    owner: root
+    group: root
+    mode: "0644"
+    content: |
+      # Disable Wi-Fi power saving (2 = disable) to reduce interactive SSH and VPN latency
+      [connection]
+      wifi.powersave = 2
+  when: common_wifi_disable_power_save | bool
+  notify: Reload NetworkManager

@@ -29,6 +29,38 @@
     group: root
     mode: "0755"
 
+# Rocky Linux 8 defaults to cgroup v1; rootless Podman requires cgroup v2 for Delegate=yes resource limits.
+# Rocky 9+ enables cgroup v2 by default.
+- name: Check default kernel cmdline for cgroup v2 on Rocky 8
+  ansible.builtin.command:
+    cmd: grubby --info=DEFAULT
+  register: _grubby_default
+  changed_when: false
+  check_mode: false
+  when: ansible_facts.distribution_major_version | int == 8
+
+- name: Enable cgroup v2 kernel parameter on Rocky 8
+  ansible.builtin.command:
+    cmd: grubby --update-kernel=ALL --args="systemd.unified_cgroup_hierarchy=1"
+  when:
+    - ansible_facts.distribution_major_version | int == 8
+    - "'systemd.unified_cgroup_hierarchy=1' not in (_grubby_default.stdout | default(''))"
+
+- name: Check whether cgroup v2 is currently active in the running kernel
+  ansible.builtin.stat:
+    path: /sys/fs/cgroup/cgroup.controllers
+  register: _cgroup_v2_active
+  when: ansible_facts.distribution_major_version | int == 8
+
+- name: Warn if host needs a reboot to activate cgroup v2
+  ansible.builtin.debug:
+    msg: >-
+      cgroup v2 kernel argument was configured via grubby, but the running kernel is still on cgroup v1.
+      Reboot {{ inventory_hostname }} so rootless Podman cgroup v2 memory limits take effect.
+  when:
+    - ansible_facts.distribution_major_version | int == 8
+    - not (_cgroup_v2_active.stat.exists | default(true))
+
 # By default, systemd doesn't allow unprivileged user sessions (user@.service) to manage memory / cpu / pids cgroup controllers. 
 # Without Delegate=yes, rootless Podman can't enforce PodmanArgs=--memory ...
 - name: Configure cgroup v2 resource delegation for user@.service

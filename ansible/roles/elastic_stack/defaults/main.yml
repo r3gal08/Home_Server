@@ -6,4 +6,6 @@ elastic_kibana_port: 5601
 elastic_fleet_port: 8220
 elastic_host_ip: "{{ ansible_host }}"
 elastic_es_memory: "4g"
+elastic_es_memlock_limit: "infinity"
 elastic_kibana_memory: "3g"
+elastic_vm_max_map_count: 262144

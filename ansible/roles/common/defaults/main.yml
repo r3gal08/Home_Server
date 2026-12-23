@@ -8,3 +8,6 @@ common_packages:
   - curl
   - tar
   - openssl
+
+# Opt-in per host (e.g., host_vars/homeserver.yml) to disable Wi-Fi power saving via NetworkManager
+common_wifi_disable_power_save: false

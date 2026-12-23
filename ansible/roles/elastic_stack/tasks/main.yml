@@ -8,6 +8,36 @@
       - vault_kibana_password | string | trim | length >= 6
     fail_msg: "vault_elastic_password and vault_kibana_password (min 6 chars) must be set in inventory/group_vars/all/vault.yml."
 
+- name: Configure vm.max_map_count for Elasticsearch Lucene mmap indices
+  ansible.posix.sysctl:
+    name: vm.max_map_count
+    value: "{{ elastic_vm_max_map_count }}"
+    sysctl_file: /etc/sysctl.d/99-elasticsearch.conf
+    sysctl_set: true
+    state: present
+    reload: true
+
+- name: Ensure user@{{ podman_uid }}.service systemd drop-in directory exists
+  ansible.builtin.file:
+    path: "/etc/systemd/system/user@{{ podman_uid }}.service.d"
+    state: directory
+    owner: root
+    group: root
+    mode: "0755"
+
+# Sets LimitMEMLOCK=infinity on admin's user manager (Elastic's recommended setting for mlockall)
+# instead of editing /etc/security/limits.conf; container physical RAM stays bounded by --memory.
+- name: Configure LimitMEMLOCK for Elasticsearch under user@{{ podman_uid }}.service
+  ansible.builtin.copy:
+    dest: "/etc/systemd/system/user@{{ podman_uid }}.service.d/memlock.conf"
+    owner: root
+    group: root
+    mode: "0644"
+    content: |
+      [Service]
+      LimitMEMLOCK={{ elastic_es_memlock_limit }}
+  notify: Reload system systemd
+
 - name: Ensure Elastic scripts and Fleet certs directories exist with SELinux container context
   ansible.builtin.include_role:
     name: podman_quadlet

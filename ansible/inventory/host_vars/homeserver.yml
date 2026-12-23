@@ -1,6 +1,9 @@
 ---
 # Host-specific configuration for `homeserver` (Rocky Linux)
 
+# ---- Host-Specific Network Tuning ----
+common_wifi_disable_power_save: true
+
 # ---- Host-Specific Persistent Storage Mounts (/etc/fstab) ----
 host_mounts:
   - path: "/mnt/storage"
