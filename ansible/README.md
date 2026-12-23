@@ -6,16 +6,15 @@ Idempotent Ansible automation for deploying bare-metal edge networking (`wiregua
 
 ## 1. Control Node Setup
 
-Because Rocky Linux 8 managed nodes use system Python 3.6 for `dnf` and SELinux bindings, run `ansible-core` 2.16 on the Linux management node (e.g., Rocky Linux 8) and install the pinned collections in `requirements.yml`:
+The fastest way to bootstrap any Linux or WSL control node (Fedora, Ubuntu, Rocky, etc.) is the included virtual environment script, which creates an isolated `ansible/.venv` with a Python-compatible `ansible-core` version and installs the pinned collections from `requirements.yml`:
 
 ```bash
-# On the Linux management node:
-sudo dnf install -y epel-release
-sudo dnf install -y ansible-core openssh-clients sshpass git vim
-
 cd ansible
-ansible-galaxy collection install -r requirements.yml
+./setup-venv.sh
+source .venv/bin/activate
 ```
+
+*(Pass `./setup-venv.sh --upgrade` to refresh `ansible-core` and collections, or `PYTHON_BIN=python3.12 ./setup-venv.sh` to force a specific interpreter. For Rocky Linux 8 managed nodes using system Python 3.6, `setup-venv.sh` automatically prefers Python 3.10–3.12 with `ansible-core` 2.16 when available, and falls back to `ansible-core` 2.18 on Python 3.13+ control nodes.)*
 
 > **Directory Permissions Note:** Ansible ignores `ansible.cfg` if the working directory is world-writable (`0777`, common on mounted filesystems). Ensure standard directory permissions (`0755`) or explicitly export `ANSIBLE_CONFIG="$PWD/ansible.cfg"`.
 
