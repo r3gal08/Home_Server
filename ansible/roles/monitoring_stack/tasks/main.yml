@@ -55,6 +55,7 @@
   loop:
     - homeserver-overview.json
     - homeserver-storage-smart.json
+    - homeserver-mobile.json
 
 - name: Deploy Grafana secrets (grf.env)
   ansible.builtin.template:
