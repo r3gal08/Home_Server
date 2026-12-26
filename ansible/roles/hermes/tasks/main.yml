@@ -1,0 +1,162 @@
+---
+- name: Verify Hermes Web secrets are configured in Vault
+  ansible.builtin.assert:
+    that:
+      - vault_hermes_gemini_api_key is defined
+      - vault_hermes_gemini_api_key | string | trim | length > 0
+      - vault_hermes_web_discord_token is defined
+      - vault_hermes_web_discord_token | string | trim | length > 0
+      - vault_hermes_tavily_api_key is defined
+      - vault_hermes_tavily_api_key | string | trim | length > 0
+    fail_msg: >-
+      vault_hermes_gemini_api_key, vault_hermes_web_discord_token, and
+      vault_hermes_tavily_api_key must all be set in inventory/group_vars/all/vault.yml.
+
+- name: Verify Discord user allowlist and home channel IDs are configured
+  ansible.builtin.assert:
+    that:
+      - hermes_discord_allowed_users is defined
+      - (hermes_discord_allowed_users | string | trim) is match('^[0-9]+(,[0-9]+)*$')
+      - hermes_web_discord_home_channel is defined
+      - (hermes_web_discord_home_channel | string | trim) is match('^[0-9]+$')
+    fail_msg: >-
+      hermes_discord_allowed_users (comma-separated numeric Discord user IDs) and
+      hermes_web_discord_home_channel (numeric Discord channel ID) must be set in
+      inventory/host_vars/homeserver.yml.
+
+- name: Ensure Hermes Web config root exists with persistent SELinux container context
+  ansible.builtin.include_role:
+    name: podman_quadlet
+    tasks_from: selinux_dir.yml
+  vars:
+    dir_path: "{{ hermes_quadlet_dir }}/hrm-web"
+    dir_owner: "{{ hermes_user }}"
+    dir_group: "{{ hermes_group }}"
+    dir_mode: "0755"
+
+- name: Ensure Hermes Web skill directories exist
+  ansible.builtin.file:
+    path: "{{ hermes_quadlet_dir }}/hrm-web/skills/{{ item }}"
+    state: directory
+    owner: "{{ hermes_user }}"
+    group: "{{ hermes_group }}"
+    mode: "0755"
+    setype: container_file_t
+  loop: "{{ hermes_web_skills }}"
+
+- name: Deploy Hermes Web declarative config.yaml and SOUL.md
+  ansible.builtin.template:
+    src: "{{ item.src }}"
+    dest: "{{ hermes_quadlet_dir }}/hrm-web/{{ item.dest }}"
+    owner: "{{ hermes_user }}"
+    group: "{{ hermes_group }}"
+    mode: "0644"
+    setype: container_file_t
+  loop:
+    - src: config.yaml.j2
+      dest: config.yaml
+    - src: SOUL.md.j2
+      dest: SOUL.md
+  loop_control:
+    label: "{{ item.dest }}"
+  notify: Restart hrm-web
+
+- name: Deploy Hermes Web declarative skills
+  ansible.builtin.copy:
+    src: "skills/{{ item }}/SKILL.md"
+    dest: "{{ hermes_quadlet_dir }}/hrm-web/skills/{{ item }}/SKILL.md"
+    owner: "{{ hermes_user }}"
+    group: "{{ hermes_group }}"
+    mode: "0644"
+    setype: container_file_t
+  loop: "{{ hermes_web_skills }}"
+  notify: Restart hrm-web
+
+- name: Deploy Hermes Web secrets (hrm-web.env)
+  ansible.builtin.template:
+    src: hrm-web.env.j2
+    dest: "{{ hermes_quadlet_dir }}/hrm-web.env"
+    owner: root
+    group: "{{ hermes_group }}"
+    mode: "0640"
+    force: "{{ force_env | bool }}"
+  no_log: true
+  notify: Restart hrm-web
+
+- name: Deploy Hermes Web persistent data volume Quadlet
+  ansible.builtin.copy:
+    src: hrm-web-data.volume
+    dest: "{{ hermes_quadlet_dir }}/hrm-web-data.volume"
+    owner: root
+    group: "{{ hermes_group }}"
+    mode: "0640"
+  notify: Restart hrm-web
+
+- name: Deploy Hermes Web container Quadlet
+  ansible.builtin.template:
+    src: hrm-web.container.j2
+    dest: "{{ hermes_quadlet_dir }}/hrm-web.container"
+    owner: root
+    group: "{{ hermes_group }}"
+    mode: "0640"
+  notify: Restart hrm-web
+
+- name: Flush pending systemd reloads before ensuring Hermes Web is running
+  ansible.builtin.meta: flush_handlers
+
+- name: Ensure Hermes Web service is started
+  ansible.builtin.systemd_service:
+    name: hrm-web.service
+    scope: user
+    state: started
+  become: false
+  environment: "{{ podman_user_bus_env }}"
+  when: not ansible_check_mode
+
+- name: Query registered cron jobs inside hrm-web
+  ansible.builtin.command:
+    cmd: podman exec --user hermes hrm-web hermes cron list
+  register: _hermes_cron_list
+  changed_when: false
+  retries: 6
+  delay: 2
+  until: _hermes_cron_list.rc == 0
+  become: false
+  environment: "{{ podman_user_bus_env }}"
+  when:
+    - not ansible_check_mode
+    - hermes_web_cron_jobs | length > 0
+
+- name: Remove existing cron jobs before recreation when hermes_force_cron=true
+  ansible.builtin.command:
+    cmd: "podman exec --user hermes hrm-web hermes cron remove {{ item.name | quote }}"
+  register: _hermes_cron_rm
+  failed_when: false
+  changed_when: _hermes_cron_rm.rc == 0
+  become: false
+  environment: "{{ podman_user_bus_env }}"
+  loop: "{{ hermes_web_cron_jobs }}"
+  loop_control:
+    label: "{{ item.name }}"
+  when:
+    - not ansible_check_mode
+    - hermes_force_cron | bool
+    - item.name in (_hermes_cron_list.stdout | default(''))
+
+- name: Register declarative cron jobs inside hrm-web
+  ansible.builtin.command:
+    cmd: >-
+      podman exec --user hermes hrm-web hermes cron create
+      {{ item.schedule | quote }}
+      {{ item.prompt | quote }}
+      --name {{ item.name | quote }}
+      --skill {{ item.skill | quote }}
+      --deliver {{ item.deliver | quote }}
+  become: false
+  environment: "{{ podman_user_bus_env }}"
+  loop: "{{ hermes_web_cron_jobs }}"
+  loop_control:
+    label: "{{ item.name }} ({{ item.schedule }})"
+  when:
+    - not ansible_check_mode
+    - (hermes_force_cron | bool) or (item.name not in (_hermes_cron_list.stdout | default('')))

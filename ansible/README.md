@@ -65,6 +65,7 @@ Privilege escalation uses `su` (`become_method = su` in `ansible.cfg`), so `-K` 
 | `playbooks/elastic.yml` | `elastic_servers`, `elastic_agents` | `elastic_stack`, `elastic_agent` (`elastic`) |
 | `playbooks/monitoring.yml` | `monitoring_exporters`, `monitoring_servers` | `monitoring_exporters`, `monitoring_stack` (`monitoring`) |
 | `playbooks/apps.yml` | `app_nodes` | `donetick`, `nightlio`, `minecraft`, `yt_downloader`, `rclone` (`apps`) |
+| `playbooks/agents.yml` | `agent_nodes` | `hermes` (`agents`) |
 
 ### Common Commands
 
@@ -87,10 +88,11 @@ ansible-playbook playbooks/apps.yml -K --ask-vault-pass --tags donetick
 ## 5. Day-2 Operations & CLI Flags
 
 ### Useful Extra-Var (`-e`) Flags
-- **`-e force_env=true`** — Overwrites existing remote `.env` files (`caddy.env`, `glt.env`, `elastic.env`, `grf.env`, `dt.env`, `ngo.env`) or `rclone.conf` with updated Vault secrets and triggers service reloads/restarts (defaults to `false` so routine runs never clobber live secrets).
+- **`-e force_env=true`** — Overwrites existing remote `.env` files (`caddy.env`, `glt.env`, `elastic.env`, `grf.env`, `dt.env`, `ngo.env`, `hrm-web.env`) or `rclone.conf` with updated Vault secrets and triggers service reloads/restarts (defaults to `false` so routine runs never clobber live secrets).
 - **`-e monitoring_upgrade_binaries=true`** — Re-downloads the pinned `/usr/local/bin/node_exporter` and `/usr/local/bin/smartctl_exporter` binaries and restarts both host exporter units.
 - **`-e caddy_upgrade_binary=true`** — Re-downloads the latest custom `/usr/local/bin/caddy` binary with `caddy-dns/duckdns` and restarts Caddy.
 - **`-e yt_downloader_force_rebuild=true`** — Forces a clean rootless rebuild of `localhost/ytj:latest` (pulls latest `yt-dlp` / `deno`).
+- **`-e hermes_force_cron=true`** — Removes and recreates declarative Hermes cron jobs (e.g., after editing schedules or prompts in `roles/hermes/defaults/main.yml`).
 - **`-e rclone_upgrade=true`** — Upgrades `/usr/bin/rclone` from the official upstream RPM.
 - **`-e wireguard_prune_unlisted_peers=true`** — Revokes and deletes any WireGuard client `.conf` on the server that was removed from `wireguard_peers`.
 

@@ -8,6 +8,7 @@
 #   4. Elastic Stack & Fleet/Elastic Agents
 #   5. Prometheus, Grafana & host hardware/SMART exporters
 #   6. Self-hosted applications & utilities
+#   7. Isolated AI agents (Hermes trust-boundary Quadlets)
 
 - name: Import base host and Podman Quadlet foundation
   ansible.builtin.import_playbook: playbooks/base.yml
@@ -26,3 +27,6 @@
 
 - name: Import self-hosted applications and utilities
   ansible.builtin.import_playbook: playbooks/apps.yml
+
+- name: Import isolated AI agents
+  ansible.builtin.import_playbook: playbooks/agents.yml

@@ -12,8 +12,12 @@ glt.env
 dt.env
 ngo.env
 grf.env
+hrm*.env
 *.key
 rclone.conf
 
 # Compiled binaries
 ansible/roles/rclone/files/drivevault/drivevault
+
+# Local ad-hoc test stacks (may contain plaintext API keys)
+local-test/

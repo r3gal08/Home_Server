@@ -1,0 +1,12 @@
+---
+# Autonomous AI Agents Playbook (Trust-Boundary Rootless Quadlets)
+# Targets: agent_nodes
+
+- name: Converge isolated Hermes AI agent Quadlets
+  hosts: agent_nodes
+  gather_facts: true
+  roles:
+    - role: hermes
+      tags:
+        - agents
+        - hermes

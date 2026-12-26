@@ -8,9 +8,10 @@ flowchart TB
     Host["2. Host Accounts & Privilege Boundary<br/>Unprivileged SSH (admin, zero sudoers, su) · System accounts (&lt;1000, /sbin/nologin)"]
     SELinux["3. SELinux Enforcing & MCS<br/>Type Enforcement (bin_t, httpd_exec_t, container_t) · MCS category isolation (:z vs :Z)"]
     Sandbox["4. Process & Container Sandboxing<br/>Rootless Podman Quadlets (0640 root:admin) · cgroup v2 caps · systemd ProtectSystem/PrivateTmp · CAP_SYS_RAWIO only"]
-    Secrets["5. Secrets & Data Hygiene<br/>Encrypted Ansible Vault pre-flight guard · 0640 .env (force_env=false) · On-host WG keygen · age-encrypted driveVault"]
+    Agents["5. Autonomous Agent &amp; Inside-Out SSRF Boundary<br/>Zero PublishPort · slirp4netns no-loopback · Tavily cloud web_extract · Split Discord/cron toolsets · :ro,Z config/SOUL"]
+    Secrets["6. Secrets &amp; Data Hygiene<br/>Encrypted Ansible Vault pre-flight guard · 0640 .env (force_env=false) · On-host WG keygen · age-encrypted driveVault"]
 
-    Edge --> Host --> SELinux --> Sandbox --> Secrets
+    Edge --> Host --> SELinux --> Sandbox --> Agents --> Secrets
 ```
 
 ---
@@ -133,7 +134,32 @@ AmbientCapabilities=CAP_SYS_RAWIO   # 3. Preserves CAP_SYS_RAWIO across execve()
 
 ---
 
-## 5. Secrets & Backup Hygiene
+## 5. Autonomous AI Agent Isolation & Inside-Out SSRF Hardening (`hrm-web`)
+
+Traditional workloads (`jf`, `grf`, `dt`) never fetch arbitrary URLs chosen from untrusted external text. Autonomous LLM agents like [`hrm-web`](../ansible/roles/hermes/templates/hrm-web.container.j2) (Hermes Agent) invert the classic perimeter model: every morning at 07:00, `hrm-web` searches public CVE/advisory feeds and extracts third-party pages, creating an **inside-out (Confused Deputy / SSRF)** threat model.
+
+### Why Host/LAN Listeners Matter Inside-Out (Even Behind `wg0`)
+From the outside internet, `wg0` (`51820/udp`, with split-horizon `dnsmasq` bound strictly to `10.66.66.1` for remote WireGuard peers) is the only open ingress path, and `hrm-web` declares **zero `PublishPort=`** mappings (`HERMES_DASHBOARD=0`). However, because `hrm-web` runs *on* `homeserver`, its outbound sockets originate **already inside** the edge firewall:
+* `homeserver` itself owns `192.168.2.56` (host LAN IP, where `node_exporter :9100`, `smartctl_exporter :9633`, `qbt :8080`, `*arr`, `grf :3000`, and `jf :8096` listen) and `10.66.66.1` (`wg0`, where Caddy listens on `:443` with `(lan_wg_only)`).
+* Because rootless Podman's user-mode `slirp4netns` initiates outbound connections from the host routing context, a container performing local HTTP extraction could otherwise be tricked by an embedded prompt injection into probing `http://192.168.2.56:9100/metrics` or LAN devices (`192.168.2.0/24`) and summarizing responses back to Discord.
+
+### Layered Controls Applied to `hrm-web`
+1. **Network & Loopback Isolation:**
+   * Excluded from all internal Podman bridge networks (`monitoring.network`, `elastic.network`, `media.network`, `ngo.network`).
+   * `Network=slirp4netns:allow_host_loopback=false,enable_ipv6=false` disables `slirp4netns`'s `10.0.2.2` host-loopback gateway and IPv6 routes.
+2. **Cloud-Offloaded Extraction (`web.backend: tavily`):**
+   * Both `web_search` and `web_extract` are pinned to Tavily's cloud API alongside `security.allow_private_urls: false` in [`config.yaml.j2`](../ansible/roles/hermes/templates/config.yaml.j2). Scraped article URLs are fetched from Tavily's external servers rather than `homeserver`'s network stack, neutralizing local RFC 1918/LAN SSRF probes.
+3. **Toolset Lockdown, Turn Caps & Split-Surface Memory Protection:**
+   * `agent.disabled_toolsets` strips `terminal`, `file`, `execute_code`, `browser`, `delegation`, `cronjob`, and `mcp`; `cron.allow_agent_scheduling: false` blocks autonomous schedule creation; `agent.max_turns: 15` caps token burn per invocation.
+   * **Split-surface `platform_toolsets`:** Interactive Discord sessions (fail-closed behind `DISCORD_ALLOWED_USERS`) receive `[web, memory]` so standing preferences can be saved across days, while unattended scheduled cron runs (`platform_toolsets.cli: [web]`) still inject `MEMORY.md` as read-only context **without** loading the `memory` write tool during unsupervised web scraping.
+4. **Read-Only (`:ro,Z`) Configs/Skills & Private MCS Isolation:**
+   * Declarative files in `/etc/containers/systemd/users/hrm-web` (`config.yaml`, `SOUL.md`, `skills/cyber-brief`) are bind-mounted directly into `/opt/data` with `:ro,Z` (matching `prm` and `grf`), while mutable runtime state (`state.db`, `memories/`, `cron/`, `logs/`) lives inside `hrm-web-data.volume` under unprivileged container user `hermes` (`uid 10000`, mapped to a host `/etc/subuid` ID). Kernel `EROFS` mount enforcement prevents the agent from ever modifying its own config, persona, or skill definitions.
+5. **Future Internal Monitoring Trust-Zone Guardrail (`prm` Admin API):**
+   * Because Prometheus (`prm`) runs with unauthenticated `--web.enable-admin-api` and `--web.enable-lifecycle` inside `monitoring.network`, future internal triage Quadlets (`hrm-ops`) must **never** join `monitoring.network`; instead, they should query via Grafana (`:3000`) using `mcp-grafana --disable-write` and a `Viewer`-role Grafana Service Account token.
+
+---
+
+## 6. Secrets & Backup Hygiene
 
 * **Ansible Vault Pre-Flight Guard:** Before applying any role, [`common/tasks/main.yml`](../ansible/roles/common/tasks/main.yml) inspects `inventory/group_vars/all/vault.yml` on the control node and aborts immediately if it does not begin with `$ANSIBLE_VAULT;`.
 * **Non-Destructive Runtime Secrets (`0640` + `force_env=false`):** Passwords, API tokens, and JWT keys stay out of `.container` files and live in `root:admin` (or `root:caddy`) `0640` `.env` files. Routine Ansible runs leave live `.env` files untouched unless `-e force_env=true` is explicitly passed.
@@ -142,7 +168,7 @@ AmbientCapabilities=CAP_SYS_RAWIO   # 3. Preserves CAP_SYS_RAWIO across execve()
 
 ---
 
-## 6. Day-2 Security Verification Commands
+## 7. Day-2 Security Verification Commands
 
 Run on `homeserver` (`su -` for root-scoped checks):
 

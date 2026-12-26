@@ -18,7 +18,7 @@ Production-style **Infrastructure as Code (IaC)** for a self-hosted Rocky Linux 
 ```mermaid
 flowchart LR
     subgraph Control["Control Node (Ansible + Vault)"]
-        ANS["ansible-playbook site.yml<br/>19 Roles · --check --diff"]
+        ANS["ansible-playbook site.yml<br/>20 Roles · --check --diff"]
     end
 
     subgraph Remote["Remote Client (5G / Wi-Fi)"]
@@ -37,7 +37,7 @@ flowchart LR
         subgraph Quadlets["Rootless Podman Quadlets (systemd --user · cgroup v2)"]
             Media["Media &amp; *arr Stack<br/>Jellyfin · Sonarr · Radarr · Prowlarr<br/>Gluetun (Mullvad Kill-Switch) · qBittorrent"]
             Elastic["Observability &amp; Metrics<br/>Elasticsearch · Kibana · Fleet / Elastic Agent<br/>Prometheus (prm) · Grafana (grf) · Node &amp; SMART Exporters"]
-            Apps["Self-Hosted Apps &amp; Utilities<br/>Donetick · Nightlio · Minecraft"]
+            Apps["Self-Hosted Apps &amp; Utilities<br/>Donetick · Nightlio · Minecraft · Hermes AI"]
         end
     end
 
@@ -77,6 +77,7 @@ flowchart LR
 | **Observability** | `playbooks/elastic.yml` | `elastic_stack`, `elastic_agent` | TLS-enabled Elasticsearch & Kibana Quadlets, automated cert/password bootstrap, and host-level Fleet Server / Elastic Agent |
 | **Metrics & SMART** | `playbooks/monitoring.yml` | `monitoring_exporters`, `monitoring_stack` | Curated host `node_exporter` & `smartctl_exporter` (SATA SSD + standby-safe HDD SMART) and rootless Prometheus (`prm`) & Grafana (`grf`) Quadlets with provisioned dashboards |
 | **Apps & Utilities** | `playbooks/apps.yml` | `donetick`, `nightlio`, `minecraft`, `yt_downloader`, `rclone` | Task tracker (Donetick), journaling app (Nightlio), modded Minecraft server, custom rootless `yt-dlp` container, and `rclone` + `driveVault` Go CLI |
+| **AI Agents** | `playbooks/agents.yml` | `hermes` | Outbound-only rootless Hermes Agent trust-zone Quadlet (`hrm-web`) for scheduled Gemini + Tavily cybersecurity briefings over Discord |
 
 ---
 
@@ -84,12 +85,12 @@ flowchart LR
 
 ```text
 Home_Server/
-├── ansible/                           # Primary Ansible IaC (7 domain playbooks, 19 roles)
+├── ansible/                           # Primary Ansible IaC (8 domain playbooks, 20 roles)
 │   ├── README.md                      # Operator runbook (setup, Vault, playbooks, tags, day-2 ops)
 │   ├── site.yml                       # Master infrastructure playbook (full dependency-ordered convergence)
 │   ├── inventory/                     # Capability-grouped inventory, group_vars, host_vars, vault.yml.example
-│   ├── playbooks/                     # Domain playbooks (bootstrap_ssh, base, edge, media, elastic, monitoring, apps)
-│   └── roles/                         # 19 modular roles (incl. Go driveVault CLI in roles/rclone/files/drivevault/)
+│   ├── playbooks/                     # Domain playbooks (bootstrap_ssh, base, edge, media, elastic, monitoring, apps, agents)
+│   └── roles/                         # 20 modular roles (incl. Go driveVault CLI in roles/rclone/files/drivevault/)
 └── docs/                              # Architecture diagrams and operational reference guides
     ├── security-guide.md              # SELinux Enforcing, MCS (:z/:Z), Linux capabilities, systemd sandboxing & secrets
     ├── proxy-guide.md                 # Bare-metal Caddy + WireGuard + split-horizon dnsmasq deep dive

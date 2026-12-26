@@ -1,0 +1,39 @@
+---
+# ---- Hermes Agent Rootless Quadlet Foundation Defaults ----
+# Parameterized off `podman_quadlet` facts so splitting Hermes onto a dedicated
+# unprivileged Linux user + `/etc/containers/systemd/users/<UID>/` later only
+# requires overriding these three variables.
+hermes_user: "{{ podman_user }}"
+hermes_group: "{{ podman_group }}"
+hermes_quadlet_dir: "{{ quadlet_dir }}"
+hermes_timezone: "{{ timezone | default('America/Halifax') }}"
+
+hermes_image: "docker.io/nousresearch/hermes-agent:latest"
+hermes_log_level: "info"
+hermes_force_cron: false
+
+# ---- Phase 1 Web-Research Trust Zone (`hrm-web`) ----
+# Strictly outbound-only WAN research zone: zero host storage mounts, zero internal
+# Podman bridge attachments, and local execution toolsets disabled.
+hermes_web_memory: "768m"
+hermes_web_pids_limit: 256
+
+hermes_web_model_provider: "gemini"
+hermes_web_model_base_url: "https://generativelanguage.googleapis.com/v1beta"
+hermes_web_model_default: "gemini-3.5-flash-lite"
+hermes_web_max_turns: 15
+
+# Declarative skills & cron jobs reconciled inside `hrm-web` at container startup.
+# Future public-web digests (e.g., daily stock brief) can append a skill + cron entry
+# here (routing `deliver` to another Discord channel ID) without adding a container.
+hermes_web_skills:
+  - "cyber-brief"
+
+hermes_web_cron_jobs:
+  - name: "Daily Cyber Brief"
+    schedule: "0 7 * * *"
+    skill: "cyber-brief"
+    deliver: "discord:{{ hermes_web_discord_home_channel }}"
+    prompt: >-
+      Compile today's Daily Cybersecurity Brief covering the last 24 hours of CISA KEV
+      updates, critical CVEs, and major security news.

@@ -1,0 +1,45 @@
+# Managed by Ansible (roles/hermes) — bind-mounted read-only at /opt/data/config.yaml:ro,Z.
+model:
+  provider: {{ hermes_web_model_provider }}
+  base_url: {{ hermes_web_model_base_url }}
+  default: {{ hermes_web_model_default }}
+
+# Offload web_search and web_extract to Tavily's cloud API
+web:
+  backend: tavily
+
+# TODO: Any further security we can dig into here?
+# Defense-in-depth SSRF & autonomous self-scheduling locks
+security:
+  # Block loopback (127.0.0.1/localhost), RFC 1918 LAN (10.x, 172.16.x, 192.168.x),
+  allow_private_urls: false
+
+cron:
+  # Prevent the LLM from creating, modifying, or deleting scheduled cron jobs itself.
+  allow_agent_scheduling: false
+
+# Cap per-session turn budget to prevent runaway token consumption, and hard-block
+# local shell, filesystem, code execution, browser automation, subagent delegation,
+# self-scheduling cron mutations, and MCP toolsets.
+agent:
+  max_turns: {{ hermes_web_max_turns }}
+  disabled_toolsets:
+    - terminal
+    - file
+    - execute_code
+    - browser
+    - delegation
+    - cronjob
+    - mcp
+
+# Split-surface toolset gating:
+#   - Interactive Discord sessions (`DISCORD_ALLOWED_USERS`) receive `web` + `memory`
+#     for follow-up Q&A and teaching standing cross-day preferences.
+#   - Unattended cron/CLI runs still load existing MEMORY.md as read-only prompt context,
+#     but do NOT expose the `memory` write tool while scraping untrusted web pages.
+platform_toolsets:
+  discord:
+    - web
+    - memory
+  cli:
+    - web

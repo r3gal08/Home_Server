@@ -38,3 +38,9 @@ caddy_vhosts:
 
 # ---- Elastic Fleet Server ----
 elastic_agent_fleet_server: true
+
+# ---- Hermes AI Agents (`hrm-web` Discord Routing) ----
+# Keep numeric Discord snowflake IDs quoted as strings (comma-separated for multiple users).
+hermes_discord_allowed_users: "633796091581562893"
+hermes_web_discord_home_channel: "1585873714883465296"
+hermes_web_discord_auto_thread: false

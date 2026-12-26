@@ -1,0 +1,8 @@
+[Unit]
+Description=Hermes Agent Web Zone Data Volume
+
+[Volume]
+VolumeName=hrm-web-data
+
+[Install]
+WantedBy=default.target

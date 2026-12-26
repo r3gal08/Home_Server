@@ -53,6 +53,7 @@ The [`podman_quadlet`](../ansible/roles/podman_quadlet/tasks/main.yml) foundatio
 | **Shared Container Namespace** | `Network=container:glt` | `media_vpn` ([`qbt.container.j2`](../ansible/roles/media_vpn/templates/qbt.container.j2)) | Attaches qBittorrent directly into Gluetun's network stack so all egress traffic is subject to Gluetun's kernel `iptables` VPN kill switch (see [`vpn-guide.md`](vpn-guide.md)). |
 | **Host Networking** | `Network=host` | `jellyfin` ([`jellyfin.container.j2`](../ansible/roles/jellyfin/templates/jellyfin.container.j2)) | Avoids bridge NAT so local DLNA/SSDP multicast discovery (`1900/udp`, `7359/udp`) works reliably across LAN devices. |
 | **Default Pasta / Slirp4netns** | *(omitted)* + `PublishPort=` | `donetick`, `minecraft`, `yt_downloader` | Standalone single-container workloads that only expose one host port and need no east-west container DNS. |
+| **Outbound-Only Hardened Slirp4netns** | `Network=slirp4netns:allow_host_loopback=false,enable_ipv6=false` *(no `PublishPort=`)* | `hermes` ([`hrm-web.container.j2`](../ansible/roles/hermes/templates/hrm-web.container.j2)) | Outbound-only WAN AI research zone: disables `10.0.2.2` host loopback forwarding, disables IPv6 routes, and exposes zero listening host ports. |
 
 ---
 
@@ -141,7 +142,7 @@ Run these commands on `homeserver` as `admin`:
 systemctl --user daemon-reload
 
 # Check status or follow logs for any Quadlet-backed service
-systemctl --user list-units 'elastic-*' 'prm*' 'grf*' 'jellyfin*' 'glt*' 'qbt*' 'parr*' 'rarr*' 'sarr*'
+systemctl --user list-units 'elastic-*' 'prm*' 'grf*' 'jellyfin*' 'glt*' 'qbt*' 'parr*' 'rarr*' 'sarr*' 'hrm-*'
 systemctl --user status jellyfin.service
 journalctl --user -u elastic-es01.service -f
 

@@ -1,0 +1,74 @@
+#
+# Hermes Agent — Web-Research Trust Zone (`hrm-web`).
+#
+# Defense-in-depth isolation notes:
+#   - Zero published ports (`PublishPort=` omitted) and `HERMES_DASHBOARD=0`:
+#     Connects outbound-only to Discord Gateway (WSS), Google Gemini API (HTTPS),
+#     and Tavily Search/Extract API (HTTPS). No `firewalld` ports are opened.
+#   - Inside-out SSRF & host/LAN boundary hardening:
+#     Even though `wg0` (51820/udp) is strictly an inbound remote-access tunnel, a
+#     container running *on* `homeserver` initiates outbound sockets from inside the
+#     host perimeter—where user-mode `slirp4netns` can otherwise reach host/LAN
+#     listeners (`192.168.2.56:*`, `10.66.66.1:443`, `192.168.2.0/24`).
+#     To isolate this trust zone:
+#       1. Omitted from all internal Podman bridges (`monitoring`, `elastic`, `media`).
+#       2. `Network=slirp4netns:allow_host_loopback=false,enable_ipv6=false` disables
+#          the `10.0.2.2` host-loopback gateway and IPv6 bypass routes.
+#       3. `web.backend: tavily` + `security.allow_private_urls: false` in `config.yaml`
+#          offload `web_extract` HTTP fetches to Tavily's cloud rather than `homeserver`.
+#   - Privilege & filesystem containment:
+#     `s6-overlay` boots as container uid 0 (= unprivileged `{{ hermes_user }}` on host)
+#     and drops privileges to `hermes` (`uid 10000`, mapped to an unprivileged host
+#     `/etc/subuid` ID). Mutable state (`state.db`, `memories/`, `cron/`, `logs/`) lives
+#     in `hrm-web-data.volume`, while `config.yaml`, `SOUL.md`, and managed `skills/`
+#     are bind-mounted directly as `:ro,Z` (read-only + private SELinux MCS categories).
+#
+
+[Unit]
+Description=Hermes Agent Web-Research Gateway (hrm-web)
+After=network-online.target
+Wants=network-online.target
+
+[Container]
+Image={{ hermes_image }}
+ContainerName=hrm-web
+Exec=gateway run
+
+# ---- Network Isolation (Outbound WAN Only — No PublishPort) ----
+Network=slirp4netns:allow_host_loopback=false,enable_ipv6=false
+
+# ---- Environment Variables ----
+EnvironmentFile={{ hermes_quadlet_dir }}/hrm-web.env
+Environment=S6_KEEP_ENV=1
+Environment=TZ={{ hermes_timezone }}
+Environment=HERMES_DASHBOARD=0
+Environment=HERMES_LOG_LEVEL={{ hermes_log_level }}
+Environment=DISCORD_ALLOWED_USERS={{ hermes_discord_allowed_users }}
+Environment=DISCORD_HOME_CHANNEL={{ hermes_web_discord_home_channel }}
+Environment=DISCORD_AUTO_THREAD={{ 'true' if (hermes_web_discord_auto_thread | default(false) | bool) else 'false' }}
+
+# ---- Volumes (Zero Host Storage Mounts; Read-Only Config/Skills + Private MCS :Z) ----
+Volume=hrm-web-data.volume:/opt/data
+Volume={{ hermes_quadlet_dir }}/hrm-web/config.yaml:/opt/data/config.yaml:ro,Z
+Volume={{ hermes_quadlet_dir }}/hrm-web/SOUL.md:/opt/data/SOUL.md:ro,Z
+{% for skill in hermes_web_skills %}
+Volume={{ hermes_quadlet_dir }}/hrm-web/skills/{{ skill }}:/opt/data/skills/{{ skill }}:ro,Z
+{% endfor %}
+
+# ---- Resource Limits ----
+PodmanArgs=--memory {{ hermes_web_memory }} --pids-limit {{ hermes_web_pids_limit }}
+
+# ---- Health Check (Upstream Gateway State Verification) ----
+HealthCmd=/bin/sh -c 'if [ -x /opt/hermes/docker/healthcheck.sh ]; then exec /opt/hermes/docker/healthcheck.sh; else pgrep -f "hermes.*gateway" >/dev/null; fi'
+HealthInterval=30s
+HealthTimeout=10s
+HealthRetries=3
+HealthStartPeriod=30s
+
+[Service]
+Restart=on-failure
+RestartSec=10s
+TimeoutStartSec=300
+
+[Install]
+WantedBy=default.target

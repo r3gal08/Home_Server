@@ -1,0 +1,10 @@
+---
+- name: Restart hrm-web
+  ansible.builtin.systemd_service:
+    name: hrm-web.service
+    scope: user
+    daemon_reload: true
+    state: restarted
+  become: false
+  environment: "{{ podman_user_bus_env }}"
+  when: not ansible_check_mode

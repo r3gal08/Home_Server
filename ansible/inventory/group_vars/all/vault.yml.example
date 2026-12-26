@@ -39,3 +39,8 @@ vault_ngo_jwt_secret: "replace-with-random-hex-secret"
 
 # ---- Rclone Config (optional multi-line rclone.conf contents for disaster recovery) ----
 vault_rclone_conf: ""
+
+# ---- Hermes AI Agents (/etc/containers/systemd/users/hrm-web.env) ----
+vault_hermes_gemini_api_key: "replace-with-google-ai-studio-gemini-api-key"
+vault_hermes_web_discord_token: "replace-with-discord-bot-token"
+vault_hermes_tavily_api_key: "replace-with-tavily-api-key"
